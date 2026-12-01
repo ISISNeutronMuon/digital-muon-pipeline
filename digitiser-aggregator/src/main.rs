@@ -67,6 +67,7 @@ use rdkafka::{
     producer::{FutureProducer, FutureRecord},
     util::Timeout,
 };
+use serde::Serialize;
 use std::{fmt::Debug, net::SocketAddr, time::Duration};
 use tokio::{
     select,
@@ -82,25 +83,10 @@ const PRODUCER_TIMEOUT: Timeout = Timeout::After(Duration::from_millis(100));
 type AggregatedFrameToBufferSender = Sender<AggregatedFrame<EventData>>;
 type SendAggregatedFrameError = SendError<AggregatedFrame<EventData>>;
 
+
 /// [clap] derived struct to handle command line parameters.
-#[derive(Debug, Parser)]
-#[clap(author, version = digital_muon_common::version!(), about)]
-struct Cli {
-    #[clap(flatten)]
-    common_kafka_options: CommonKafkaOpts,
-
-    /// Kafka consumer group
-    #[clap(long = "group")]
-    consumer_group: String,
-
-    /// Kafka topic on which to listen for per digitiser event messages
-    #[clap(long)]
-    input_topic: String,
-
-    /// Kafka topic on which to emit frame assembled event messages
-    #[clap(long)]
-    output_topic: String,
-
+#[derive(Debug, Parser, Serialize)]
+struct Config {
     /// A list of expected digitiser IDs. Can be passed as `-d0 -d1 ...` or `-d=0,1,...`.
     /// A frame is only "complete" when a message has been received from each of these IDs.
     /// This sequence must be passed with no repetitions, otherwise the program will panic.
@@ -121,6 +107,34 @@ struct Cli {
     /// If this limit is exceeded, the component will exit.
     #[clap(long, default_value = "1024")]
     send_frame_buffer_size: usize,
+}
+
+/// [clap] derived struct to handle command line parameters.
+#[derive(Debug, Parser)]
+#[clap(author, version = digital_muon_common::version!(), about)]
+struct Cli {
+    #[clap(flatten)]
+    common_kafka_options: CommonKafkaOpts,
+
+    /// Kafka consumer group
+    #[clap(long = "group")]
+    consumer_group: String,
+
+    /// Kafka topic on which to listen for per digitiser event messages
+    #[clap(long)]
+    input_topic: String,
+
+    /// Kafka topic on which to emit frame assembled event messages
+    #[clap(long)]
+    output_topic: String,
+
+    /// Kafka topic to which to send the configuration at startup.
+    #[clap(long)]
+    config_topic: String,
+
+    /// Configuration parameters, these are sent to Kafka at startup.
+    #[clap(flatten)]
+    config: Config,
 
     /// Endpoint on which Prometheus text format metrics are available
     #[clap(long, env, default_value = "127.0.0.1:9090")]
@@ -133,6 +147,46 @@ struct Cli {
     /// All OpenTelemetry spans are emitted with this as the "service.namespace" property. Can be used to track different instances of the pipeline running in parallel.
     #[clap(long, default_value = "")]
     otel_namespace: String,
+}
+
+/// Publishes the event formation configuration JSON Schema (compact JSON) to the given topic on boot.
+#[instrument(skip_all)]
+async fn publish_config(
+    use_otel: bool,
+    producer: &FutureProducer,
+    key: &'static str,
+    config_topic: &str,
+    configuration: &Config,
+) {
+    let payload = match serde_json::to_vec(&configuration) {
+        Ok(payload) => payload,
+        Err(e) => {
+            warn!("Failed to serialize configuration JSON Schema: {e}");
+            return;
+        }
+    };
+
+    let future_record = FutureRecord::to(config_topic)
+        .payload(payload.as_slice())
+        .key(key)
+        .conditional_inject_current_span_into_headers(use_otel);
+
+    match producer
+        .send(future_record, Timeout::After(Duration::from_secs(5)))
+        .await
+    {
+        Ok(delivery) => {
+            info!(
+                "Published configuration to topic \"{config_topic}\" (key=\"{key}\", partition={}, offset={})",
+                delivery.partition, delivery.offset
+            );
+        }
+        Err((e, _)) => {
+            warn!(
+                "Failed to publish configuration to topic \"{config_topic}\": {e}"
+            );
+        }
+    }
 }
 
 /// Entry point.
@@ -164,10 +218,12 @@ async fn main() -> miette::Result<()> {
     .create()
     .into_diagnostic()?;
 
-    let ttl = Duration::from_millis(args.frame_ttl_ms);
+    publish_config(tracer.use_otel(), &producer, "digitiser-aggregator-config", &args.config_topic, &args.config).await;
+
+    let ttl = Duration::from_millis(args.config.frame_ttl_ms);
 
     let mut cache =
-        FrameCache::<EventData>::new(ttl, args.digitiser_ids.clone()).into_diagnostic()?;
+        FrameCache::<EventData>::new(ttl, args.config.digitiser_ids.clone()).into_diagnostic()?;
 
     // Install exporter and register metrics
     let builder = PrometheusBuilder::new();
@@ -197,12 +253,12 @@ async fn main() -> miette::Result<()> {
         "Number of complete frames sent by the aggregator"
     );
 
-    let mut cache_poll_interval = tokio::time::interval(Duration::from_millis(args.cache_poll_ms));
+    let mut cache_poll_interval = tokio::time::interval(Duration::from_millis(args.config.cache_poll_ms));
 
     // Creates Send-Frame thread and returns channel sender
     let (channel_send, producer_task_handle) = create_producer_task(
         tracer.use_otel(),
-        args.send_frame_buffer_size,
+        args.config.send_frame_buffer_size,
         &producer,
         &args.output_topic,
     )
