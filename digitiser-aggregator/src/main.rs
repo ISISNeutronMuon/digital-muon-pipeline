@@ -83,6 +83,97 @@ const PRODUCER_TIMEOUT: Timeout = Timeout::After(Duration::from_millis(100));
 type AggregatedFrameToBufferSender = Sender<AggregatedFrame<EventData>>;
 type SendAggregatedFrameError = SendError<AggregatedFrame<EventData>>;
 
+/// [clap] derived struct to handle command line parameters.
+#[derive(Debug, Parser)]
+#[clap(author, version = digital_muon_common::version!(), about)]
+struct Cli {
+    #[clap(flatten)]
+    common_kafka_options: CommonKafkaOpts,
+
+    /// Kafka consumer group
+    #[clap(long = "group")]
+    consumer_group: String,
+
+    /// Kafka topic on which to listen for per digitiser event messages
+    #[clap(long)]
+    input_topic: String,
+
+    /// Kafka topic to which to emit frame assembled event messages
+    #[clap(long)]
+    output_topic: String,
+
+    /// Kafka topic to which to send the configuration at startup.
+    #[clap(long)]
+    config_topic: String,
+
+    /// Configuration parameters, these are sent to Kafka at startup.
+    #[clap(flatten)]
+    config: Config,
+
+    /// Endpoint on which Prometheus text format metrics are available
+    #[clap(long, env, default_value = "127.0.0.1:9090")]
+    observability_address: SocketAddr,
+
+    /// If set, then OpenTelemetry data is sent to the URL specified, otherwise the standard tracing subscriber is used
+    #[clap(long)]
+    otel_endpoint: Option<String>,
+
+    /// All OpenTelemetry spans are emitted with this as the "service.namespace" property. Can be used to track different instances of the pipeline running in parallel.
+    #[clap(long, default_value = "")]
+    otel_namespace: String,
+}
+
+pub trait PublishableConfig : Serialize {
+    /// The Kafka message key the published object has.
+    const KEY: &'static str;
+
+    /// Publishes the configuration arguments to the given topic.
+    /// 
+    /// # Parameters
+    /// - use_otel: specifies whether Open Telemetry is being used.
+    /// - producer: the Kafka producer to use.
+    /// - config_topic: the topic to send to.
+    /// - configuration: the configuration object to send.
+    #[instrument(skip_all)]
+    fn publish(
+        &self,
+        use_otel: bool,
+        producer: &FutureProducer,
+        config_topic: &str
+    ) -> impl Future<Output = ()> {
+        async {
+            let payload = match serde_json::to_vec(self) {
+                Ok(payload) => payload,
+                Err(e) => {
+                    warn!("Failed to serialize configuration JSON Schema: {e}");
+                    return;
+                }
+            };
+
+            let future_record = FutureRecord::to(config_topic)
+                .payload(payload.as_slice())
+                .key(Self::KEY)
+                .conditional_inject_current_span_into_headers(use_otel);
+
+            match producer
+                .send(future_record, Timeout::After(Duration::from_secs(5)))
+                .await
+            {
+                Ok(delivery) => {
+                    info!(
+                        "Published configuration to topic \"{config_topic}\" (key=\"{}\", partition={}, offset={})",
+                        Self::KEY, delivery.partition, delivery.offset
+                    );
+                }
+                Err((e, _)) => {
+                    warn!(
+                        "Failed to publish configuration to topic \"{config_topic}\": {e}"
+                    );
+                }
+            }
+        }
+    }
+}
 
 /// [clap] derived struct to handle command line parameters.
 #[derive(Debug, Parser, Serialize)]
@@ -109,84 +200,8 @@ struct Config {
     send_frame_buffer_size: usize,
 }
 
-/// [clap] derived struct to handle command line parameters.
-#[derive(Debug, Parser)]
-#[clap(author, version = digital_muon_common::version!(), about)]
-struct Cli {
-    #[clap(flatten)]
-    common_kafka_options: CommonKafkaOpts,
-
-    /// Kafka consumer group
-    #[clap(long = "group")]
-    consumer_group: String,
-
-    /// Kafka topic on which to listen for per digitiser event messages
-    #[clap(long)]
-    input_topic: String,
-
-    /// Kafka topic on which to emit frame assembled event messages
-    #[clap(long)]
-    output_topic: String,
-
-    /// Kafka topic to which to send the configuration at startup.
-    #[clap(long)]
-    config_topic: String,
-
-    /// Configuration parameters, these are sent to Kafka at startup.
-    #[clap(flatten)]
-    config: Config,
-
-    /// Endpoint on which Prometheus text format metrics are available
-    #[clap(long, env, default_value = "127.0.0.1:9090")]
-    observability_address: SocketAddr,
-
-    /// If set, then OpenTelemetry data is sent to the URL specified, otherwise the standard tracing subscriber is used
-    #[clap(long)]
-    otel_endpoint: Option<String>,
-
-    /// All OpenTelemetry spans are emitted with this as the "service.namespace" property. Can be used to track different instances of the pipeline running in parallel.
-    #[clap(long, default_value = "")]
-    otel_namespace: String,
-}
-
-/// Publishes the event formation configuration JSON Schema (compact JSON) to the given topic on boot.
-#[instrument(skip_all)]
-async fn publish_config(
-    use_otel: bool,
-    producer: &FutureProducer,
-    key: &'static str,
-    config_topic: &str,
-    configuration: &Config,
-) {
-    let payload = match serde_json::to_vec(&configuration) {
-        Ok(payload) => payload,
-        Err(e) => {
-            warn!("Failed to serialize configuration JSON Schema: {e}");
-            return;
-        }
-    };
-
-    let future_record = FutureRecord::to(config_topic)
-        .payload(payload.as_slice())
-        .key(key)
-        .conditional_inject_current_span_into_headers(use_otel);
-
-    match producer
-        .send(future_record, Timeout::After(Duration::from_secs(5)))
-        .await
-    {
-        Ok(delivery) => {
-            info!(
-                "Published configuration to topic \"{config_topic}\" (key=\"{key}\", partition={}, offset={})",
-                delivery.partition, delivery.offset
-            );
-        }
-        Err((e, _)) => {
-            warn!(
-                "Failed to publish configuration to topic \"{config_topic}\": {e}"
-            );
-        }
-    }
+impl PublishableConfig for Config {
+    const KEY: &'static str = "digitiser-aggregator-config";
 }
 
 /// Entry point.
@@ -218,7 +233,7 @@ async fn main() -> miette::Result<()> {
     .create()
     .into_diagnostic()?;
 
-    publish_config(tracer.use_otel(), &producer, "digitiser-aggregator-config", &args.config_topic, &args.config).await;
+    args.config.publish(tracer.use_otel(), &producer, &args.config_topic).await;
 
     let ttl = Duration::from_millis(args.config.frame_ttl_ms);
 
