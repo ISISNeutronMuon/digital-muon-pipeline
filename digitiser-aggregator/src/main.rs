@@ -39,7 +39,7 @@ mod frame;
 use crate::data::EventData;
 use clap::Parser;
 use digital_muon_common::{
-    CommonKafkaOpts, DigitizerId, init_tracer,
+    CommonKafkaOpts, DigitizerId, PublishableConfig, init_tracer,
     metrics::{
         component_info_metric,
         failures::{self, FailureKind},
@@ -123,58 +123,6 @@ struct Cli {
     otel_namespace: String,
 }
 
-pub trait PublishableConfig : Serialize {
-    /// The Kafka message key the published object has.
-    const KEY: &'static str;
-
-    /// Publishes the configuration arguments to the given topic.
-    /// 
-    /// # Parameters
-    /// - use_otel: specifies whether Open Telemetry is being used.
-    /// - producer: the Kafka producer to use.
-    /// - config_topic: the topic to send to.
-    /// - configuration: the configuration object to send.
-    #[instrument(skip_all)]
-    fn publish(
-        &self,
-        use_otel: bool,
-        producer: &FutureProducer,
-        config_topic: &str
-    ) -> impl Future<Output = ()> {
-        async {
-            let payload = match serde_json::to_vec(self) {
-                Ok(payload) => payload,
-                Err(e) => {
-                    warn!("Failed to serialize configuration JSON Schema: {e}");
-                    return;
-                }
-            };
-
-            let future_record = FutureRecord::to(config_topic)
-                .payload(payload.as_slice())
-                .key(Self::KEY)
-                .conditional_inject_current_span_into_headers(use_otel);
-
-            match producer
-                .send(future_record, Timeout::After(Duration::from_secs(5)))
-                .await
-            {
-                Ok(delivery) => {
-                    info!(
-                        "Published configuration to topic \"{config_topic}\" (key=\"{}\", partition={}, offset={})",
-                        Self::KEY, delivery.partition, delivery.offset
-                    );
-                }
-                Err((e, _)) => {
-                    warn!(
-                        "Failed to publish configuration to topic \"{config_topic}\": {e}"
-                    );
-                }
-            }
-        }
-    }
-}
-
 /// [clap] derived struct to handle command line parameters.
 #[derive(Debug, Parser, Serialize)]
 struct Config {
@@ -233,7 +181,9 @@ async fn main() -> miette::Result<()> {
     .create()
     .into_diagnostic()?;
 
-    args.config.publish(tracer.use_otel(), &producer, &args.config_topic).await;
+    args.config
+        .publish(tracer.use_otel(), &producer, &args.config_topic)
+        .await;
 
     let ttl = Duration::from_millis(args.config.frame_ttl_ms);
 
@@ -268,7 +218,8 @@ async fn main() -> miette::Result<()> {
         "Number of complete frames sent by the aggregator"
     );
 
-    let mut cache_poll_interval = tokio::time::interval(Duration::from_millis(args.config.cache_poll_ms));
+    let mut cache_poll_interval =
+        tokio::time::interval(Duration::from_millis(args.config.cache_poll_ms));
 
     // Creates Send-Frame thread and returns channel sender
     let (channel_send, producer_task_handle) = create_producer_task(

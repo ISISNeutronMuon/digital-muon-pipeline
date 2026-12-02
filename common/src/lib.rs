@@ -3,12 +3,20 @@ pub mod spanned;
 pub mod tracer;
 mod version;
 
+use std::time::Duration;
+
 use clap::Args;
 use rdkafka::{
     config::ClientConfig,
     consumer::{Consumer, StreamConsumer},
     error::KafkaError,
+    producer::{FutureProducer, FutureRecord},
+    util::Timeout,
 };
+use serde::Serialize;
+use tracing::{info, instrument, warn};
+
+use crate::tracer::FutureRecordTracerExt;
 
 pub type DigitizerId = u8;
 pub type Time = u32;
@@ -91,4 +99,57 @@ pub fn create_default_consumer(
     }
 
     Ok(consumer)
+}
+
+/// Allows configuration to be sent to a Kafka topic at start up.
+pub trait PublishableConfig: Serialize {
+    /// The Kafka message key the published object has.
+    const KEY: &'static str;
+
+    /// Publishes the configuration arguments to the given topic.
+    ///
+    /// # Parameters
+    /// - use_otel: specifies whether Open Telemetry is being used.
+    /// - producer: the Kafka producer to use.
+    /// - config_topic: the topic to send to.
+    /// - configuration: the configuration object to send.
+    #[instrument(skip_all)]
+    fn publish(
+        &self,
+        use_otel: bool,
+        producer: &FutureProducer,
+        config_topic: &str,
+    ) -> impl Future<Output = ()> {
+        async {
+            let payload = match serde_json::to_vec(self) {
+                Ok(payload) => payload,
+                Err(e) => {
+                    warn!("Failed to serialize configuration JSON Schema: {e}");
+                    return;
+                }
+            };
+
+            let future_record = FutureRecord::to(config_topic)
+                .payload(payload.as_slice())
+                .key(Self::KEY)
+                .conditional_inject_current_span_into_headers(use_otel);
+
+            match producer
+                .send(future_record, Timeout::After(Duration::from_secs(5)))
+                .await
+            {
+                Ok(delivery) => {
+                    info!(
+                        "Published configuration to topic \"{config_topic}\" (key=\"{}\", partition={}, offset={})",
+                        Self::KEY,
+                        delivery.partition,
+                        delivery.offset
+                    );
+                }
+                Err((e, _)) => {
+                    warn!("Failed to publish configuration to topic \"{config_topic}\": {e}");
+                }
+            }
+        }
+    }
 }
