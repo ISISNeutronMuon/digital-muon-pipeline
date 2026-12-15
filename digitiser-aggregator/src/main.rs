@@ -39,7 +39,7 @@ mod frame;
 use crate::data::EventData;
 use clap::Parser;
 use digital_muon_common::{
-    CommonKafkaOpts, DigitizerId, init_tracer,
+    CommonKafkaOpts, DigitizerId, PublishableConfig, init_tracer,
     metrics::{
         component_info_metric,
         failures::{self, FailureKind},
@@ -67,6 +67,7 @@ use rdkafka::{
     producer::{FutureProducer, FutureRecord},
     util::Timeout,
 };
+use serde::Serialize;
 use std::{fmt::Debug, net::SocketAddr, time::Duration};
 use tokio::{
     select,
@@ -97,10 +98,34 @@ struct Cli {
     #[clap(long)]
     input_topic: String,
 
-    /// Kafka topic on which to emit frame assembled event messages
+    /// Kafka topic to which to emit frame assembled event messages
     #[clap(long)]
     output_topic: String,
 
+    /// Kafka topic to which to send the configuration at startup.
+    #[clap(long)]
+    config_topic: String,
+
+    /// Configuration parameters, these are sent to Kafka at startup.
+    #[clap(flatten)]
+    config: Config,
+
+    /// Endpoint on which Prometheus text format metrics are available
+    #[clap(long, env, default_value = "127.0.0.1:9090")]
+    observability_address: SocketAddr,
+
+    /// If set, then OpenTelemetry data is sent to the URL specified, otherwise the standard tracing subscriber is used
+    #[clap(long)]
+    otel_endpoint: Option<String>,
+
+    /// All OpenTelemetry spans are emitted with this as the "service.namespace" property. Can be used to track different instances of the pipeline running in parallel.
+    #[clap(long, default_value = "")]
+    otel_namespace: String,
+}
+
+/// [clap] derived struct to handle command line parameters.
+#[derive(Debug, Parser, Serialize)]
+struct Config {
     /// A list of expected digitiser IDs. Can be passed as `-d0 -d1 ...` or `-d=0,1,...`.
     /// A frame is only "complete" when a message has been received from each of these IDs.
     /// This sequence must be passed with no repetitions, otherwise the program will panic.
@@ -121,18 +146,10 @@ struct Cli {
     /// If this limit is exceeded, the component will exit.
     #[clap(long, default_value = "1024")]
     send_frame_buffer_size: usize,
+}
 
-    /// Endpoint on which Prometheus text format metrics are available
-    #[clap(long, env, default_value = "127.0.0.1:9090")]
-    observability_address: SocketAddr,
-
-    /// If set, then OpenTelemetry data is sent to the URL specified, otherwise the standard tracing subscriber is used
-    #[clap(long)]
-    otel_endpoint: Option<String>,
-
-    /// All OpenTelemetry spans are emitted with this as the "service.namespace" property. Can be used to track different instances of the pipeline running in parallel.
-    #[clap(long, default_value = "")]
-    otel_namespace: String,
+impl PublishableConfig for Config {
+    const KEY: &'static str = "digitiser-aggregator-config";
 }
 
 /// Entry point.
@@ -164,10 +181,14 @@ async fn main() -> miette::Result<()> {
     .create()
     .into_diagnostic()?;
 
-    let ttl = Duration::from_millis(args.frame_ttl_ms);
+    args.config
+        .publish(tracer.use_otel(), &producer, &args.config_topic)
+        .await;
+
+    let ttl = Duration::from_millis(args.config.frame_ttl_ms);
 
     let mut cache =
-        FrameCache::<EventData>::new(ttl, args.digitiser_ids.clone()).into_diagnostic()?;
+        FrameCache::<EventData>::new(ttl, args.config.digitiser_ids.clone()).into_diagnostic()?;
 
     // Install exporter and register metrics
     let builder = PrometheusBuilder::new();
@@ -197,12 +218,13 @@ async fn main() -> miette::Result<()> {
         "Number of complete frames sent by the aggregator"
     );
 
-    let mut cache_poll_interval = tokio::time::interval(Duration::from_millis(args.cache_poll_ms));
+    let mut cache_poll_interval =
+        tokio::time::interval(Duration::from_millis(args.config.cache_poll_ms));
 
     // Creates Send-Frame thread and returns channel sender
     let (channel_send, producer_task_handle) = create_producer_task(
         tracer.use_otel(),
-        args.send_frame_buffer_size,
+        args.config.send_frame_buffer_size,
         &producer,
         &args.output_topic,
     )
