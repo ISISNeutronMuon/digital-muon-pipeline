@@ -17,8 +17,8 @@ trace-to-events run --broker localhost:19092 --consumer-group trace-to-events --
 
 - `--trace-topic`: The Kafka topic from which trace messages are consumed.
 - `--event-topic`: The Kafka topic to which digitiser event list messages are produced.
-- `--config-topic`: The Kafka topic from which event formation configuration JSON documents are consumed.
-- `--config-schema-topic`: *(Optional)* The Kafka topic to which the event formation configuration JSON Schema is published on startup (keyed by `HOSTNAME`, falling back to `trace-to-events`).
+- `--config-topic`: The Kafka topic from which event formation configuration JSON documents (wrapped in the `json` FlatBuffer schema) are consumed.
+- `--config-schema-topic`: *(Optional)* The Kafka topic to which the event formation configuration JSON Schema (wrapped in the `json` FlatBuffer schema) is published on startup (keyed by `HOSTNAME`, falling back to `trace-to-events`).
 
 For instructions run:
 
@@ -28,7 +28,7 @@ trace-to-events --help
 
 ## Dynamic Event Formation Configuration
 
-Event formation parameters are configured by publishing a JSON document to the Kafka topic specified by `--config-topic`.
+Event formation parameters are configured by publishing a JSON document wrapped in the [`json` FlatBuffer schema](https://github.com/ISISComputingGroup/streaming-data-types/blob/master/schemas/json_json.fbs) to the Kafka topic specified by `--config-topic`.
 
 - **On boot:** `trace-to-events` inspects `--config-topic`, retrieves the last/most recent message, and applies that configuration.
 - **Dynamic Reconfiguration:** When a new configuration message is published to `--config-topic`, the event formation pipeline is dynamically reconfigured and the new settings are applied to subsequent trace messages.
