@@ -1,5 +1,5 @@
-use chrono::{DateTime, Utc};
 use digital_muon_common::{Channel, DigitizerId, Intensity};
+use jiff::Timestamp;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -48,8 +48,8 @@ pub(crate) struct DigitiserData {
     pub(crate) msg_count: usize,
     pub(crate) last_msg_count: usize,
     pub(crate) msg_rate: f64,
-    pub(crate) first_msg_timestamp: Option<DateTime<Utc>>,
-    pub(crate) last_msg_timestamp: Option<DateTime<Utc>>,
+    pub(crate) first_msg_timestamp: Option<Timestamp>,
+    pub(crate) last_msg_timestamp: Option<Timestamp>,
     pub(crate) last_msg_frame: u32,
     pub(crate) num_channels_present: usize,
     pub(crate) has_num_channels_changed: bool,
@@ -63,7 +63,7 @@ pub(crate) struct DigitiserData {
 impl DigitiserData {
     /// Create a new instance with default values.
     pub(crate) fn new(
-        timestamp: Option<DateTime<Utc>>,
+        timestamp: Option<Timestamp>,
         frame: u32,
         num_channels_present: usize,
         num_samples_in_first_channel: usize,
@@ -89,7 +89,7 @@ impl DigitiserData {
     /// Update instance with new data
     pub(crate) fn update(
         &mut self,
-        timestamp: Option<DateTime<Utc>>,
+        timestamp: Option<Timestamp>,
         frame_number: u32,
         num_channels_present: usize,
         num_samples_in_first_channel: usize,

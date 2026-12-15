@@ -6,7 +6,7 @@ use crate::{
         DigitiserMetadata, DigitiserTrace, SearchResults, SearchSummary, SearchTarget, TraceSummary,
     },
 };
-use chrono::{TimeDelta, Utc};
+use jiff::SignedDuration;
 use tokio::{sync::oneshot, task::JoinHandle};
 use tracing::instrument;
 
@@ -31,7 +31,7 @@ pub struct Session {
     /// This is set at creation, but can be refreshed by calling [Self::refresh].
     expiration: Timestamp,
     /// TTL for the session.
-    session_ttl: TimeDelta,
+    session_ttl: SignedDuration,
 }
 
 impl Session {
@@ -58,8 +58,8 @@ impl Session {
                 cancel_recv,
             }),
             cancel_send: Some(cancel_send),
-            expiration: Utc::now() + TimeDelta::minutes(Self::EXPIRE_TIME_MIN),
-            session_ttl: TimeDelta::seconds(session_ttl_sec),
+            expiration: Timestamp::now() + SignedDuration::from_mins(Self::EXPIRE_TIME_MIN),
+            session_ttl: SignedDuration::from_secs(session_ttl_sec),
         }
     }
 
@@ -101,12 +101,8 @@ impl Session {
             .iter()
             .enumerate()
             .map(|(index, (metadata, trace))| {
-                let date = metadata
-                    .timestamp
-                    .date_naive()
-                    .format("%y-%m-%d")
-                    .to_string();
-                let time = metadata.timestamp.time().format("%H:%M:%S.%f").to_string();
+                let date = metadata.timestamp.strftime("%y-%m-%d").to_string();
+                let time = metadata.timestamp.strftime("%H:%M:%S.%f").to_string();
                 let frame_number = metadata.frame_number;
                 let period_number = metadata.period_number;
                 let protons_per_pulse = metadata.protons_per_pulse;
@@ -154,11 +150,11 @@ impl Session {
 
     /// Checks whether the session is expired.
     pub(crate) fn expired(&self) -> bool {
-        self.expiration < Utc::now()
+        self.expiration < Timestamp::now()
     }
 
-    /// Refreshes the session's expiration date to [Self::session_ttl] after [Utc::now()].
+    /// Refreshes the session's expiration date to [Self::session_ttl] after [Timestamp::now()].
     pub(crate) fn refresh(&mut self) {
-        self.expiration = Utc::now() + self.session_ttl
+        self.expiration = Timestamp::now() + self.session_ttl
     }
 }

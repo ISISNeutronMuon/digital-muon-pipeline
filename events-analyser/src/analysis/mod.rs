@@ -10,12 +10,12 @@ use crate::{
     eventlists::EventlistsCollection,
     metric::MetricResultError,
 };
-use chrono::{DateTime, ParseError, TimeDelta, Utc};
 use digital_muon_common::{
     Channel, DigitizerId,
     spanned::{SpanOnceError, Spanned, SpannedAggregator},
 };
 use digital_muon_streaming_types::FrameMetadata;
+use jiff::{SignedDuration, Timestamp};
 use std::{
     fs::File,
     path::{Path, PathBuf},
@@ -42,8 +42,6 @@ pub(crate) enum AnalysisError {
     MetricResult(#[from] MetricResultError),
     #[error("No Json Metric Specified")]
     NoJsonMetricSpecified,
-    #[error("DateTime parse error {0}")]
-    ParseError(#[from] ParseError),
 }
 
 #[derive(Clone, Copy)]
@@ -58,8 +56,8 @@ pub(crate) struct AnalysisEngine {
     buckets_blocks: Vec<FlatBucketBlock>,
     metrics: Vec<PartialMetricResult>,
     pages: Vec<FlatPage>,
-    idle_time: TimeDelta,
-    last_message_timestamp: Option<DateTime<Utc>>,
+    idle_time: SignedDuration,
+    last_message_timestamp: Option<Timestamp>,
 }
 
 impl AnalysisEngine {
@@ -104,7 +102,7 @@ impl AnalysisEngine {
             buckets_blocks,
             pages,
             metrics_json_name: settings.metrics_json_name,
-            idle_time: TimeDelta::seconds(settings.idle_time_sec),
+            idle_time: SignedDuration::from_secs(settings.idle_time_sec),
             last_message_timestamp: None,
         };
         if load_metrics {
@@ -162,7 +160,7 @@ impl AnalysisEngine {
         }
 
         // Update last idle time field.
-        self.last_message_timestamp = Some(Utc::now());
+        self.last_message_timestamp = Some(Timestamp::now());
         Ok(())
     }
 
@@ -180,8 +178,8 @@ impl AnalysisEngine {
 
             // Set the last message timestamp field to trigger the evaluation.
             self.last_message_timestamp = Some(
-                Utc::now()
-                    .checked_sub_signed(self.idle_time)
+                Timestamp::now()
+                    .checked_sub(self.idle_time)
                     .expect("Subtracted time should be in range, this should never fail."),
             );
             Ok(())
@@ -231,11 +229,13 @@ impl AnalysisEngine {
     /// whether each applicable metric has collected enough data.
     pub(crate) fn evaluate_chart_readiness(&mut self) -> bool {
         if let Some(last_message_timestamp) = self.last_message_timestamp
-            && Utc::now() - last_message_timestamp > self.idle_time
+            && Timestamp::now()
+                .checked_sub(self.idle_time)
+                .is_ok_and(|cutoff| last_message_timestamp < cutoff)
         {
             info!(
                 "Idle Time Trigger Satisfied, last push: {}.",
-                last_message_timestamp.to_rfc3339()
+                last_message_timestamp
             );
             for page in &mut self.pages {
                 if page.evaluate_readiness(&self.buckets_blocks, &self.metrics) {

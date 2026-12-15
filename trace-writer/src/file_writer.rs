@@ -14,13 +14,13 @@
 //! ```
 
 use crate::{digitiser_data::DigitizerData, error::TraceWriterError, termination::FirstAndLatest};
-use chrono::{DateTime, Utc};
 use digital_muon_common::FrameNumber;
 use digital_muon_streaming_types::{
     dat2_digitizer_analog_trace_v2_generated::DigitizerAnalogTraceMessage,
     frame_metadata_v2_generated::FrameMetadataV2,
 };
 use hdf5::{Extents, File};
+use jiff::Timestamp;
 use std::{collections::HashMap, path::Path};
 
 /// Manages one open HDF5 file for writing digitiser trace data.
@@ -35,7 +35,7 @@ pub(crate) struct TraceFileWriter {
     /// Map of digitisers that have previously been encountered.
     digitizers: HashMap<u8, DigitizerData>,
     /// Timestamp of first and latest message received.
-    timestamp: Option<FirstAndLatest<DateTime<Utc>>>,
+    timestamp: Option<FirstAndLatest<Timestamp>>,
     /// Frame number of first and latest message received.
     frame_number: Option<FirstAndLatest<FrameNumber>>,
 }
@@ -120,7 +120,7 @@ impl TraceFileWriter {
     /// this method assumes the timestamp is valid and present.
     fn set_termination_data(&mut self, metadata: &FrameMetadataV2) {
         // Optain timestamp if possible.
-        let new_latest_timestamp: DateTime<_> = metadata
+        let new_latest_timestamp: Timestamp = metadata
             .timestamp()
             .cloned()
             .expect("Timestamp should exist, this should never fail.")

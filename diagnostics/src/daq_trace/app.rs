@@ -1,5 +1,5 @@
 use super::{DigitiserDataHashMap, data::DigitiserData};
-use chrono::{DateTime, Timelike, Utc};
+use jiff::Timestamp;
 use ratatui::widgets::TableState;
 
 /// Holds the current state of the program.
@@ -109,14 +109,14 @@ impl App {
 }
 
 /// Create a neatly formatted String from a timestamp.
-pub(crate) fn format_timestamp(timestamp: Option<DateTime<Utc>>) -> String {
+pub(crate) fn format_timestamp(timestamp: Option<Timestamp>) -> String {
     match timestamp {
         None => "N/A".to_string(),
         Some(t) => format!(
             "{}\n{}\n{} ns",
-            t.format("%d/%m/%y"),
-            t.format("%H:%M:%S"),
-            t.nanosecond(),
+            t.strftime("%d/%m/%y"),
+            t.strftime("%H:%M:%S"),
+            t.subsec_nanosecond(),
         ),
     }
 }

@@ -95,11 +95,7 @@ pub(crate) trait AlarmMessage<'a>: Sized {
 /// # Return
 /// Time relative to `origin_time` in seconds.
 fn adjust_nanoseconds_by_origin_to_sec(nanoseconds: i64, origin_time: &NexusDateTime) -> f64 {
-    (origin_time
-        .timestamp_nanos_opt()
-        .map(|origin_time_ns| nanoseconds - origin_time_ns)
-        .unwrap_or_default() as f64)
-        / 1_000_000_000.0
+    ((nanoseconds as i128 - origin_time.as_nanosecond()) as f64) / 1_000_000_000.0
 }
 
 /// Removes prefixes from block names or returns the whole PV address if not a block.

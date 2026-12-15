@@ -15,9 +15,9 @@
 //! ```
 
 use crate::{error::TraceWriterError, trace_data::TraceData};
-use chrono::{DateTime, Utc};
 use digital_muon_streaming_types::dat2_digitizer_analog_trace_v2_generated::DigitizerAnalogTraceMessage;
 use hdf5::{Dataset, Group, SimpleExtents};
+use jiff::Timestamp;
 use ndarray::s;
 use tracing::warn;
 
@@ -132,15 +132,16 @@ impl DigitizerData {
         append_value(&self.sample_rate, msg.sample_rate())?;
 
         // Extract timestamp and write.
-        let timestamp: DateTime<Utc> = metadata
+        let timestamp: Timestamp = metadata
             .timestamp()
             .copied()
             .ok_or(TraceWriterError::MissingField("timestamp"))?
             .try_into()
             .map_err(|_| TraceWriterError::TimestampConversionFailed)?;
-        let timestamp_ns = timestamp
-            .timestamp_nanos_opt()
-            .ok_or(TraceWriterError::NanosecondConversionFailed(timestamp))?;
+        let timestamp_ns: i64 = timestamp
+            .as_nanosecond()
+            .try_into()
+            .map_err(|_| TraceWriterError::NanosecondConversionFailed(timestamp))?;
         append_value(&self.timestamp, timestamp_ns)?;
 
         // Extract channels from current message, returning a warning if not present.

@@ -6,7 +6,7 @@ edition.workspace = true
 
 [dependencies]
 build_html.workspace = true
-chrono.workspace = true
+jiff.workspace = true
 clap.workspace = true
 digital-muon-common.workspace = true
 digital-muon-streaming-types.workspace = true
@@ -29,7 +29,7 @@ tracing.workspace = true
 varpro.workspace = true
 
 [dev-dependencies]
-chrono.workspace = true
+jiff.workspace = true
 
 [lints.clippy]
 fallible_impl_from = "deny"

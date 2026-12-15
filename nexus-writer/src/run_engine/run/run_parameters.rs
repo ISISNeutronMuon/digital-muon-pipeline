@@ -3,10 +3,10 @@ use crate::{
     error::{ErrorCodeLocation, FlatBufferMissingError, NexusWriterError, NexusWriterResult},
     run_engine::NexusDateTime,
 };
-use chrono::Utc;
 use isis_streaming_data_types::flatbuffers_generated::{
     run_start_pl72::RunStart, run_stop_6s4t::RunStop,
 };
+use jiff::Timestamp;
 use std::path::{Path, PathBuf};
 
 /// Encapsulates user-specified configuration data to be written to the NeXus file
@@ -73,11 +73,12 @@ impl RunParameters {
             .to_owned();
 
         Ok(Self {
-            collect_from: NexusDateTime::from_timestamp_millis(data.start_time().try_into()?)
-                .ok_or(NexusWriterError::IntOutOfRangeForDateTime {
+            collect_from: NexusDateTime::from_millisecond(data.start_time().try_into()?).map_err(
+                |_| NexusWriterError::IntOutOfRangeForDateTime {
                     int: data.start_time(),
                     location: ErrorCodeLocation::NewRunParameters,
-                })?,
+                },
+            )?,
             run_stop_parameters: None,
             run_name,
             periods: Default::default(),
@@ -97,15 +98,17 @@ impl RunParameters {
                 ErrorCodeLocation::SetStopIfValid,
             ))
         } else {
-            let stop_time = NexusDateTime::from_timestamp_millis(data.stop_time().try_into()?)
-                .ok_or(NexusWriterError::IntOutOfRangeForDateTime {
-                    int: data.stop_time(),
-                    location: ErrorCodeLocation::SetStopIfValid,
+            let stop_time =
+                NexusDateTime::from_millisecond(data.stop_time().try_into()?).map_err(|_| {
+                    NexusWriterError::IntOutOfRangeForDateTime {
+                        int: data.stop_time(),
+                        location: ErrorCodeLocation::SetStopIfValid,
+                    }
                 })?;
             if self.collect_from < stop_time {
                 self.run_stop_parameters = Some(RunStopParameters {
                     collect_until: stop_time,
-                    last_modified: Utc::now(),
+                    last_modified: Timestamp::now(),
                 });
                 Ok(())
             } else {
@@ -127,12 +130,13 @@ impl RunParameters {
     /// [RunStopAlreadySet]: NexusWriterError::RunStopAlreadySet
     #[tracing::instrument(skip_all, level = "trace", err(level = "warn"))]
     pub(crate) fn set_aborted_run(&mut self, stop_time: u64) -> NexusWriterResult<()> {
-        let collect_until = NexusDateTime::from_timestamp_millis(stop_time.try_into()?).ok_or(
-            NexusWriterError::IntOutOfRangeForDateTime {
-                int: stop_time,
-                location: ErrorCodeLocation::SetAbortedRun,
-            },
-        )?;
+        let collect_until =
+            NexusDateTime::from_millisecond(stop_time.try_into()?).map_err(|_| {
+                NexusWriterError::IntOutOfRangeForDateTime {
+                    int: stop_time,
+                    location: ErrorCodeLocation::SetAbortedRun,
+                }
+            })?;
         if self.run_stop_parameters.is_some() {
             return Err(NexusWriterError::RunStopAlreadySet(
                 ErrorCodeLocation::SetAbortedRun,
@@ -141,7 +145,7 @@ impl RunParameters {
         {
             self.run_stop_parameters = Some(RunStopParameters {
                 collect_until,
-                last_modified: Utc::now(),
+                last_modified: Timestamp::now(),
             });
         }
         Ok(())
@@ -178,7 +182,7 @@ impl RunParameters {
     #[tracing::instrument(skip_all, level = "trace")]
     pub(crate) fn update_last_modified(&mut self) {
         if let Some(params) = &mut self.run_stop_parameters {
-            params.last_modified = Utc::now();
+            params.last_modified = Timestamp::now();
         }
     }
 

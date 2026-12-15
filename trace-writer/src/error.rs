@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -13,5 +13,5 @@ pub(crate) enum TraceWriterError {
     TimestampConversionFailed,
 
     #[error("Timestamp count not be converted to nanoseconds since epoch: {0}")]
-    NanosecondConversionFailed(DateTime<Utc>),
+    NanosecondConversionFailed(Timestamp),
 }

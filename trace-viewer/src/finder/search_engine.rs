@@ -1,4 +1,5 @@
 use crate::{
+    Timestamp,
     finder::{
         task::{BinarySearchByTimestamp, Dragnet, SearchTask},
         topic_searcher::{Searcher, SearcherError},
@@ -8,7 +9,6 @@ use crate::{
         SearchTargetMode, Topics, TraceMessage,
     },
 };
-use chrono::Utc;
 use rdkafka::{
     consumer::{Consumer, StreamConsumer},
     error::KafkaError,
@@ -124,7 +124,7 @@ impl SearchEngine {
         .await?;
 
         Ok(BrokerInfo {
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             trace,
             events,
         })

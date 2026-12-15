@@ -160,7 +160,6 @@ impl DigitiserMessageProcessor {
 mod tests {
     use super::*;
     use crate::parameters::{FixedThresholdDiscriminatorParameters, Mode, Polarity};
-    use chrono::Utc;
     use digital_muon_common::Intensity;
     use digital_muon_streaming_types::{
         dat2_digitizer_analog_trace_v2_generated::{
@@ -174,6 +173,7 @@ mod tests {
         },
         frame_metadata_v2_generated::{FrameMetadataV2, FrameMetadataV2Args, GpsTime},
     };
+    use jiff::Timestamp;
 
     fn create_message(
         fbb: &mut FlatBufferBuilder<'_>,
@@ -222,7 +222,7 @@ mod tests {
     fn fixed_threshold_discriminator_positive_zero_baseline() {
         let mut fbb = FlatBufferBuilder::new();
 
-        let time: GpsTime = Utc::now().into();
+        let time: GpsTime = Timestamp::now().into();
         let channels: Vec<&[Intensity]> =
             vec![[0, 1, 2, 1, 0, 1, 2, 1, 8, 0, 2, 8, 3, 1, 2].as_slice()];
         create_message(&mut fbb, &channels, &time);
@@ -270,7 +270,7 @@ mod tests {
     fn fixed_threshold_discriminator_positive_zero_baseline_two_channel() {
         let mut fbb = FlatBufferBuilder::new();
 
-        let time: GpsTime = Utc::now().into();
+        let time: GpsTime = Timestamp::now().into();
         let channels: Vec<&[Intensity]> = vec![
             [0, 1, 2, 1, 0, 1, 2, 1, 9, 0, 2, 8, 3, 1, 2].as_slice(),
             [0, 1, 2, 1, 0, 1, 2, 1, 8, 0, 2, 9, 3, 1, 2].as_slice(),
@@ -320,7 +320,7 @@ mod tests {
     fn fixed_threshold_discriminator_positive_nonzero_baseline() {
         let mut fbb = FlatBufferBuilder::new();
 
-        let time: GpsTime = Utc::now().into();
+        let time: GpsTime = Timestamp::now().into();
         let channel0: Vec<u16> = vec![3, 4, 5, 4, 3, 4, 5, 4, 11, 3, 5, 11, 6, 4, 5];
         create_message(&mut fbb, &[channel0.as_slice()], &time);
         let message = fbb.finished_data().to_vec();
@@ -367,7 +367,7 @@ mod tests {
     fn fixed_threshold_discriminator_negative_nonzero_baseline() {
         let mut fbb = FlatBufferBuilder::new();
 
-        let time: GpsTime = Utc::now().into();
+        let time: GpsTime = Timestamp::now().into();
         let channel0: Vec<u16> = vec![10, 9, 8, 9, 10, 9, 8, 9, 2, 10, 8, 2, 7, 9, 8];
         create_message(&mut fbb, &[channel0.as_slice()], &time);
         let message = fbb.finished_data().to_vec();
@@ -414,7 +414,7 @@ mod tests {
     fn reconfigure_processor() {
         let mut fbb = FlatBufferBuilder::new();
 
-        let time: GpsTime = Utc::now().into();
+        let time: GpsTime = Timestamp::now().into();
         let channel0: Vec<u16> = vec![0, 1, 2, 1, 0, 1, 2, 1, 8, 0, 2, 8, 3, 1, 2];
         create_message(&mut fbb, &[channel0.as_slice()], &time);
         let message = fbb.finished_data().to_vec();

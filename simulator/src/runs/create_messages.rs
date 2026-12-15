@@ -3,7 +3,6 @@ use super::{
     AlarmData, RunCommandError, RunLogData, SampleEnvData, SampleEnvTimestamp, Start, Stop, runlog,
     sample_environment,
 };
-use chrono::{DateTime, Utc};
 use digital_muon_common::tracer::FutureRecordTracerExt;
 use digital_muon_streaming_types::flatbuffers::FlatBufferBuilder;
 use isis_streaming_data_types::flatbuffers_generated::{
@@ -16,6 +15,7 @@ use isis_streaming_data_types::flatbuffers_generated::{
     run_start_pl72::{RunStart, RunStartArgs, finish_run_start_buffer},
     run_stop_6s4t::{RunStop, RunStopArgs, finish_run_stop_buffer},
 };
+use jiff::Timestamp;
 use rdkafka::{
     producer::{FutureProducer, FutureRecord},
     util::Timeout,
@@ -39,9 +39,8 @@ pub(crate) async fn create_run_start_command(
     let run_start = RunStartArgs {
         start_time: status
             .time
-            .unwrap_or(Utc::now())
-            .signed_duration_since(DateTime::UNIX_EPOCH)
-            .num_milliseconds()
+            .unwrap_or(Timestamp::now())
+            .as_millisecond()
             .try_into()?,
         run_name: Some(fbb.create_string(&status.run_name)),
         instrument_name: Some(fbb.create_string(&status.instrument_name)),
@@ -79,9 +78,8 @@ pub(crate) async fn create_run_stop_command(
     let run_stop = RunStopArgs {
         stop_time: stop
             .time
-            .unwrap_or(Utc::now())
-            .signed_duration_since(DateTime::UNIX_EPOCH)
-            .num_milliseconds()
+            .unwrap_or(Timestamp::now())
+            .as_millisecond()
             .try_into()?,
         run_name: Some(fbb.create_string(&stop.run_name)),
         ..Default::default()
@@ -116,14 +114,14 @@ pub(crate) async fn create_runlog_command(
 ) -> Result<(), RunCommandError> {
     let value_type = runlog.value_type.clone().into();
 
-    let timestamp = runlog.time.unwrap_or(Utc::now());
+    let timestamp = runlog.time.unwrap_or(Timestamp::now());
     let mut fbb = FlatBufferBuilder::new();
     let run_log_args = f144_LogDataArgs {
         source_name: Some(fbb.create_string(&runlog.source_name)),
         timestamp: timestamp
-            .signed_duration_since(DateTime::UNIX_EPOCH)
-            .num_nanoseconds()
-            .ok_or(RunCommandError::TimestampToNanos(timestamp))?,
+            .as_nanosecond()
+            .try_into()
+            .map_err(|_| RunCommandError::TimestampToNanos(timestamp))?,
         value_type,
         value: Some(runlog::make_value(&mut fbb, value_type, &runlog.value)?),
     };
@@ -158,11 +156,11 @@ pub(crate) async fn create_sample_environment_command(
     let mut fbb = FlatBufferBuilder::new();
     let timestamp_location = sample_env.location.clone().into();
     let values_type = sample_env.values_type.clone().into();
-    let packet_timestamp = sample_env.time.unwrap_or(Utc::now());
+    let packet_timestamp = sample_env.time.unwrap_or(Timestamp::now());
     let packet_timestamp = packet_timestamp
-        .signed_duration_since(DateTime::UNIX_EPOCH)
-        .num_nanoseconds()
-        .ok_or(RunCommandError::TimestampToNanos(packet_timestamp))?;
+        .as_nanosecond()
+        .try_into()
+        .map_err(|_| RunCommandError::TimestampToNanos(packet_timestamp))?;
 
     let timestamps = sample_env
         .timestamps
@@ -171,8 +169,8 @@ pub(crate) async fn create_sample_environment_command(
             timestamp_data
                 .timestamps
                 .iter()
-                .map(|ts| ts.timestamp_nanos_opt())
-                .collect::<Option<Vec<_>>>()
+                .map(|ts| i64::try_from(ts.as_nanosecond()).ok())
+                .collect::<Option<Vec<i64>>>()
         })
         .map(|timestamps| fbb.create_vector(&timestamps));
 
@@ -223,12 +221,13 @@ pub(crate) async fn create_alarm_command(
 ) -> Result<(), RunCommandError> {
     let mut fbb = FlatBufferBuilder::new();
     let severity = alarm.severity.clone().into();
-    let timestamp = alarm.time.unwrap_or(Utc::now());
+    let timestamp = alarm.time.unwrap_or(Timestamp::now());
     let alarm_args = AlarmArgs {
         source_name: Some(fbb.create_string(&alarm.source_name)),
         timestamp: timestamp
-            .timestamp_nanos_opt()
-            .ok_or(RunCommandError::TimestampToNanos(timestamp))?,
+            .as_nanosecond()
+            .try_into()
+            .map_err(|_| RunCommandError::TimestampToNanos(timestamp))?,
         severity,
         message: Some(fbb.create_string(&alarm.message)),
     };

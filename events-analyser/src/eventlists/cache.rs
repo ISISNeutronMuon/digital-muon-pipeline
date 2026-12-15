@@ -132,14 +132,14 @@ impl MessageCache {
 mod test {
     use super::*;
     use crate::data::EventData;
-    use chrono::Utc;
+    use jiff::Timestamp;
 
     #[test]
     fn one_frame_in_one_frame_out() {
         let mut cache = MessageCache::<EventData>::new(Duration::from_millis(100), 1);
 
         let frame_1 = FrameMetadata {
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             period_number: 1,
             protons_per_pulse: 8,
             running: true,
@@ -217,7 +217,7 @@ mod test {
         let mut cache = MessageCache::<EventData>::new(Duration::from_millis(100), vec![0, 1, 4, 8]);
 
         let frame_1 = FrameMetadata {
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             period_number: 1,
             protons_per_pulse: 8,
             running: true,
@@ -286,7 +286,7 @@ mod test {
         let mut cache = FrameCache::<EventData>::new(Duration::from_millis(100), vec![0, 1, 4, 8]);
 
         let frame_1 = FrameMetadata {
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             period_number: 1,
             protons_per_pulse: 8,
             running: true,
@@ -325,7 +325,7 @@ mod test {
     fn test_metadata_equality() {
         let mut cache = FrameCache::<EventData>::new(Duration::from_millis(100), vec![1, 2]);
 
-        let timestamp = Utc::now();
+        let timestamp = Timestamp::now();
         let frame_1 = FrameMetadata {
             timestamp,
             period_number: 1,

@@ -21,7 +21,6 @@ mod nexus;
 mod nexus_structure;
 mod run_engine;
 
-use chrono::Duration;
 use clap::Parser;
 use digital_muon_common::{
     CommonKafkaOpts, init_tracer,
@@ -33,6 +32,7 @@ use digital_muon_common::{
     tracer::{OptionalHeaderTracerExt, TracerEngine, TracerOptions},
 };
 use flush_to_archive::create_archive_flush_task;
+use jiff::SignedDuration;
 use kafka_topic_interface::{KafkaTopicInterface, TopicMode, TopicSubscriber, Topics};
 use message_handlers::{
     process_payload_on_alarm_topic, process_payload_on_control_topic,
@@ -229,8 +229,7 @@ async fn main() -> miette::Result<()> {
         "Number of failures encountered"
     );
 
-    let run_ttl =
-        Duration::try_milliseconds(args.cache_run_ttl_ms).expect("Conversion is possible");
+    let run_ttl = SignedDuration::from_millis(args.cache_run_ttl_ms);
 
     // Is used to await any sigint signals
     let mut sigint = signal(SignalKind::interrupt()).into_diagnostic()?;

@@ -48,7 +48,10 @@ pub struct Topics {
 #[cfg_attr(feature = "ssr", derive(Args))]
 pub struct DefaultData {
     /// The timestamp of the frame to search for, should be in the format "YYYY-MM-DD hh:mm:ss.f <timezone>".
-    #[cfg_attr(feature = "ssr", clap(long))]
+    #[cfg_attr(
+        feature = "ssr",
+        clap(long, value_parser = digital_muon_common::parse_timestamp_arg)
+    )]
     pub(crate) timestamp: Option<Timestamp>,
 
     /// The digitiser Ids to search for.

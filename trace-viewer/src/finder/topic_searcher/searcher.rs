@@ -173,7 +173,7 @@ where
                 .map_err(|_| SearcherError::BrokerTimeout)??,
         )?;
 
-        tracing::Span::current().record("timestamp", msg.timestamp().to_rfc3339());
+        tracing::Span::current().record("timestamp", msg.timestamp().to_string());
         Ok(msg)
     }
 }

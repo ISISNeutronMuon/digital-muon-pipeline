@@ -1,11 +1,11 @@
 use crate::{
     frame_metadata_v2_generated::FrameMetadataV2, time_conversions::GpsTimeConversionError,
 };
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 #[derive(Debug, Clone, Eq)]
 pub struct FrameMetadata {
-    pub timestamp: DateTime<Utc>,
+    pub timestamp: Timestamp,
     pub period_number: u64,
     pub protons_per_pulse: u8,
     pub running: bool,
@@ -62,7 +62,7 @@ mod tests {
     fn test_frame_metadata_from_flatbuffers() {
         let mut fbb = FlatBufferBuilder::new();
 
-        let timestamp = Utc::now();
+        let timestamp = Timestamp::now();
         let gps_time: GpsTime = timestamp.into();
 
         let metadata = FrameMetadataV2Args {
@@ -113,7 +113,7 @@ mod tests {
             protons_per_pulse: 8,
             running: true,
             frame_number: 559,
-            timestamp: DateTime::from_timestamp_nanos(934856374698347),
+            timestamp: Timestamp::from_nanosecond(934856374698347).unwrap(),
             veto_flags: 2,
         };
         let m2 = FrameMetadata {
@@ -121,7 +121,7 @@ mod tests {
             protons_per_pulse: 8,
             running: true,
             frame_number: 559,
-            timestamp: DateTime::from_timestamp_nanos(934856374698347),
+            timestamp: Timestamp::from_nanosecond(934856374698347).unwrap(),
             veto_flags: 2,
         };
         let m3 = FrameMetadata {
@@ -129,7 +129,7 @@ mod tests {
             protons_per_pulse: 2,
             running: true,
             frame_number: 559,
-            timestamp: DateTime::from_timestamp_nanos(934856374698347),
+            timestamp: Timestamp::from_nanosecond(934856374698347).unwrap(),
             veto_flags: 2,
         };
         let m4 = FrameMetadata {
@@ -137,7 +137,7 @@ mod tests {
             protons_per_pulse: 8,
             running: false,
             frame_number: 559,
-            timestamp: DateTime::from_timestamp_nanos(934856374698347),
+            timestamp: Timestamp::from_nanosecond(934856374698347).unwrap(),
             veto_flags: 2,
         };
         let m5 = FrameMetadata {
@@ -145,7 +145,7 @@ mod tests {
             protons_per_pulse: 8,
             running: true,
             frame_number: 55,
-            timestamp: DateTime::from_timestamp_nanos(934856374698347),
+            timestamp: Timestamp::from_nanosecond(934856374698347).unwrap(),
             veto_flags: 2,
         };
         let m6 = FrameMetadata {
@@ -153,7 +153,7 @@ mod tests {
             protons_per_pulse: 8,
             running: true,
             frame_number: 559,
-            timestamp: DateTime::from_timestamp_nanos(934856374698348),
+            timestamp: Timestamp::from_nanosecond(934856374698348).unwrap(),
             veto_flags: 2,
         };
         let m7 = FrameMetadata {
@@ -161,7 +161,7 @@ mod tests {
             protons_per_pulse: 8,
             running: true,
             frame_number: 559,
-            timestamp: DateTime::from_timestamp_nanos(934856374698347),
+            timestamp: Timestamp::from_nanosecond(934856374698347).unwrap(),
             veto_flags: 0,
         };
 

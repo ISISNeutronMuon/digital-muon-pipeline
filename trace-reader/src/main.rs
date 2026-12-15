@@ -2,12 +2,12 @@ mod hdf5trace;
 mod picoscope;
 
 use crate::{hdf5trace::read_hdf5_file, picoscope::read_picoscope_file};
-use chrono::{DateTime, Utc};
 use clap::{Args, Parser, Subcommand};
 use digital_muon_common::{
-    CommonKafkaOpts, DigitizerId, FrameNumber, init_tracer,
+    CommonKafkaOpts, DigitizerId, FrameNumber, init_tracer, parse_timestamp_arg,
     tracer::{TracerEngine, TracerOptions},
 };
+use jiff::Timestamp;
 use miette::IntoDiagnostic;
 use std::path::PathBuf;
 
@@ -57,12 +57,12 @@ struct Run {
     instrument_name: Option<String>,
 
     /// The frame number to assign the message
-    #[clap(long)]
-    run_start_time: Option<DateTime<Utc>>,
+    #[clap(long, value_parser = parse_timestamp_arg)]
+    run_start_time: Option<Timestamp>,
 
     /// The frame number to assign the message
-    #[clap(long)]
-    run_stop_time: Option<DateTime<Utc>>,
+    #[clap(long, value_parser = parse_timestamp_arg)]
+    run_stop_time: Option<Timestamp>,
 }
 
 #[derive(Clone, Subcommand)]

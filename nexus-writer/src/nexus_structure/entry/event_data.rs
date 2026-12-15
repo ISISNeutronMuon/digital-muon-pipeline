@@ -15,6 +15,7 @@ use crate::{
 use digital_muon_common::{Channel, Time};
 use digital_muon_streaming_types::aev2_frame_assembled_event_v2_generated::FrameAssembledEventListMessage;
 use hdf5::{Attribute, Dataset, Group};
+use jiff::SignedDuration;
 
 /// Field names for [EventData].
 mod labels {
@@ -152,7 +153,7 @@ impl NexusMessageHandler<InitialiseNewNexusRun<'_>> for EventData {
     ) -> NexusHDF5Result<()> {
         self.offset = Some(parameters.collect_from);
         self.event_time_zero_offset
-            .set_string(&parameters.collect_from.to_rfc3339())?;
+            .set_string(&parameters.collect_from.to_string())?;
         Ok(())
     }
 }
@@ -164,7 +165,6 @@ impl EventData {
     /// # Return
     /// The nanoseconds since [Self::offset]
     ///
-    /// [TimeDelta::num_nanoseconds()]: chrono::TimeDelta::num_nanoseconds()
     /// [TryFromIntError]: std::num::TryFromIntError
     pub(crate) fn get_time_zero(
         &self,
@@ -179,9 +179,9 @@ impl EventData {
         // Recalculate time_zero of the frame to be relative to the offset value
         // (set at the start of the run).
         let timedelta = timestamp - self.offset.ok_or(FlatBufferMissingError::Timestamp)?;
-        let time_zero = timedelta
-            .num_nanoseconds()
-            .ok_or_else(|| NexusHDF5Error::timedelta_convert_to_ns(timedelta))?;
+        let time_zero = SignedDuration::try_from(timedelta)
+            .map(|duration| duration.as_nanos())
+            .map_err(|_| NexusHDF5Error::timedelta_convert_to_ns(timedelta))?;
         Ok(time_zero.try_into()?)
     }
 }

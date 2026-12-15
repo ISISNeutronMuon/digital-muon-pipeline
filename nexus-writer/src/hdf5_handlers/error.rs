@@ -1,9 +1,9 @@
 //! This module defines the [NexusHDF5Error] enum to encapsulate all errors that
 //! can occur in the [crate::nexus_structure] module.
 use crate::error::{FlatBufferInvalidDataTypeContext, FlatBufferMissingError};
-use chrono::TimeDelta;
 use digital_muon_streaming_types::time_conversions::GpsTimeConversionError;
 use hdf5::{Attribute, Dataset, Group, types::TypeDescriptor};
+use jiff::Span;
 use std::{error::Error, num::TryFromIntError};
 use thiserror::Error;
 
@@ -33,7 +33,7 @@ pub(crate) enum NexusHDF5Error {
     #[error("DateTime Error: {error} at {0}", hdf5_path.as_deref().unwrap_or(NO_HDF5_PATH_SET))]
     DateTimeConversion {
         /// Underlying error.
-        error: chrono::ParseError,
+        error: jiff::Error,
         /// HDF5 path of the error.
         hdf5_path: Option<String>,
     },
@@ -56,11 +56,11 @@ pub(crate) enum NexusHDF5Error {
         /// HDF5 path of the error.
         hdf5_path: Option<String>,
     },
-    /// An error converting the a [TimeDelta] to nanoseconds from epoch.
+    /// An error converting a [Span] to nanoseconds from epoch.
     #[error("TimeDelta Error Converting to Nanoseconds at {0}", hdf5_path.as_deref().unwrap_or(NO_HDF5_PATH_SET))]
     TimeDeltaConvertToNanoseconds {
         /// Source timedelta.
-        timedelta: TimeDelta,
+        timedelta: Span,
         /// HDF5 path of the error.
         hdf5_path: Option<String>,
     },
@@ -232,12 +232,12 @@ impl NexusHDF5Error {
         }
     }
 
-    ///  Wraps a [TimeDelta] in a timedelta conversion error.
+    ///  Wraps a [Span] in a timedelta conversion error.
     /// # Parameters
-    /// - timedelta: the [TimeDelta] causing the error.
+    /// - timedelta: the [Span] causing the error.
     /// # Return
     /// A [NexusHDF5Error::TimeDeltaConvertToNanoseconds] error with unset `hdf5_path`.
-    pub(crate) fn timedelta_convert_to_ns(timedelta: TimeDelta) -> Self {
+    pub(crate) fn timedelta_convert_to_ns(timedelta: Span) -> Self {
         Self::TimeDeltaConvertToNanoseconds {
             timedelta,
             hdf5_path: None,
@@ -302,8 +302,8 @@ impl From<hdf5::types::StringError> for NexusHDF5Error {
     }
 }
 
-impl From<chrono::ParseError> for NexusHDF5Error {
-    fn from(error: chrono::ParseError) -> Self {
+impl From<jiff::Error> for NexusHDF5Error {
+    fn from(error: jiff::Error) -> Self {
         NexusHDF5Error::DateTimeConversion {
             error,
             hdf5_path: None,

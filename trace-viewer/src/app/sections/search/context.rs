@@ -3,7 +3,10 @@ use crate::{
     app::sections::search::search_settings::{SearchBy, SearchMode},
     structs::DefaultData,
 };
-use chrono::{NaiveDate, NaiveTime, Utc};
+use jiff::{
+    civil::{Date, Time},
+    tz::TimeZone,
+};
 use leptos::prelude::*;
 
 /// This struct enable a degree of type-checking for the [use_context]/[use_context] functions.
@@ -18,9 +21,9 @@ pub(crate) struct SearchLevelContext {
     /// The selected `SearchBy` mode.
     pub(crate) search_by: RwSignal<SearchBy>,
     /// The date criteria search field.
-    pub(crate) date: RwSignal<NaiveDate>,
+    pub(crate) date: RwSignal<Date>,
     /// The time criteria search field.
-    pub(crate) time: RwSignal<NaiveTime>,
+    pub(crate) time: RwSignal<Time>,
     /// The selected channels to search for.
     pub(crate) channels: RwSignal<Vec<Channel>>,
     /// The selected digitiser ids to search for.
@@ -40,9 +43,10 @@ impl SearchLevelContext {
     /// - default_data:
     /// - num_eventlist_topics
     pub(crate) fn new(default_data: &DefaultData, num_eventlist_topics: usize) -> Self {
-        let default_timestamp = default_data.timestamp.unwrap_or_else(Utc::now);
-        let default_date = default_timestamp.date_naive();
-        let default_time = default_timestamp.time();
+        let default_timestamp = default_data.timestamp.unwrap_or_else(Timestamp::now);
+        let default_datetime = TimeZone::UTC.to_datetime(default_timestamp);
+        let default_date = default_datetime.date();
+        let default_time = default_datetime.time();
         let search_by = if default_data.channels.is_some() {
             SearchBy::ByChannels
         } else if default_data.digitiser_ids.is_some() {
@@ -70,6 +74,16 @@ impl SearchLevelContext {
 
     /// Generate timestamp from the date and time fields.
     pub(crate) fn get_timestamp_with_utc(&self) -> Timestamp {
-        self.date.get().and_time(self.time.get()).and_utc()
+        let date = self.date.get();
+        let time = self.time.get();
+        date.at(
+            time.hour(),
+            time.minute(),
+            time.second(),
+            time.subsec_nanosecond(),
+        )
+        .to_zoned(TimeZone::UTC)
+        .expect("UTC conversion of a valid civil datetime should never fail.")
+        .timestamp()
     }
 }

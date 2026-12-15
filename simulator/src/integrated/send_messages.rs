@@ -19,7 +19,6 @@ use crate::{
     },
     runs::{RunCommandError, runlog, sample_environment},
 };
-use chrono::{DateTime, Utc};
 use digital_muon_common::{Channel, DigitizerId, tracer::FutureRecordTracerExt};
 use digital_muon_streaming_types::{FrameMetadata, flatbuffers::FlatBufferBuilder};
 use isis_streaming_data_types::flatbuffers_generated::{
@@ -32,6 +31,7 @@ use isis_streaming_data_types::flatbuffers_generated::{
     run_start_pl72::{RunStart, RunStartArgs, finish_run_start_buffer},
     run_stop_6s4t::{RunStop, RunStopArgs, finish_run_stop_buffer},
 };
+use jiff::Timestamp;
 use rdkafka::{
     Message,
     producer::{FutureProducer, FutureRecord},
@@ -48,7 +48,7 @@ pub(crate) enum SendError {
     #[error("Int Conversion Error: {0}")]
     TryFromInt(#[from] TryFromIntError),
     #[error("Timestamp cannot be Converted to Nanos: {0}")]
-    TimestampToNanos(DateTime<Utc>),
+    TimestampToNanos(Timestamp),
     #[error("Build error: {0}")]
     Build(#[from] BuildError),
     #[error("Build error: {0}")]
@@ -127,18 +127,19 @@ async fn send_message(args: SendMessageArgs<'_>) {
 ///
 /// # Parameters
 /// - timestamp: source timestamp.
-fn get_time_since_epoch_ms(timestamp: &DateTime<Utc>) -> Result<u64, SendError> {
-    Ok(timestamp.timestamp_millis().try_into()?)
+fn get_time_since_epoch_ms(timestamp: &Timestamp) -> Result<u64, SendError> {
+    Ok(timestamp.as_millisecond().try_into()?)
 }
 
 /// Returns the number of nanoseconds since epoch for the given timestamp.
 ///
 /// # Parameters
 /// - timestamp: source timestamp.
-fn get_time_since_epoch_ns(timestamp: &DateTime<Utc>) -> Result<i64, SendError> {
+fn get_time_since_epoch_ns(timestamp: &Timestamp) -> Result<i64, SendError> {
     timestamp
-        .timestamp_nanos_opt()
-        .ok_or(SendError::TimestampToNanos(*timestamp))
+        .as_nanosecond()
+        .try_into()
+        .map_err(|_| SendError::TimestampToNanos(*timestamp))
 }
 
 /// Produces a run start message to the run control topic.
@@ -151,7 +152,7 @@ fn get_time_since_epoch_ns(timestamp: &DateTime<Utc>) -> Result<i64, SendError> 
 pub(crate) fn send_run_start_command(
     externals: &mut SimulationEngineExternals,
     status: &SendRunStart,
-    timestamp: &DateTime<Utc>,
+    timestamp: &Timestamp,
 ) -> Result<(), SendError> {
     let mut fbb = FlatBufferBuilder::new();
     let run_start = RunStartArgs {
@@ -187,7 +188,7 @@ pub(crate) fn send_run_start_command(
 pub(crate) fn send_run_stop_command(
     externals: &mut SimulationEngineExternals,
     status: &SendRunStop,
-    timestamp: &DateTime<Utc>,
+    timestamp: &Timestamp,
 ) -> Result<(), SendError> {
     let mut fbb = FlatBufferBuilder::new();
     let run_stop = RunStopArgs {
@@ -220,7 +221,7 @@ pub(crate) fn send_run_stop_command(
 #[tracing::instrument(skip_all, err(level = "error"))]
 pub(crate) fn send_run_log_command(
     externals: &mut SimulationEngineExternals,
-    timestamp: &DateTime<Utc>,
+    timestamp: &Timestamp,
     status: &SendRunLogData,
 ) -> Result<(), SendError> {
     let value_type = status.value_type.clone().into();
@@ -257,7 +258,7 @@ pub(crate) fn send_run_log_command(
 #[tracing::instrument(skip_all, err(level = "error"))]
 pub(crate) fn send_se_log_command(
     externals: &mut SimulationEngineExternals,
-    timestamp: &DateTime<Utc>,
+    timestamp: &Timestamp,
     sample_env: &SendSampleEnvLog,
 ) -> Result<(), SendError> {
     let mut fbb = FlatBufferBuilder::new();
@@ -272,8 +273,8 @@ pub(crate) fn send_se_log_command(
         .and_then(|timestamp_data| {
             timestamp_data
                 .iter()
-                .map(|ts| ts.timestamp_nanos_opt())
-                .collect::<Option<Vec<_>>>()
+                .map(|ts| i64::try_from(ts.as_nanosecond()).ok())
+                .collect::<Option<Vec<i64>>>()
         })
         .map(|timestamps| fbb.create_vector(&timestamps));
 
@@ -326,7 +327,7 @@ pub(crate) fn send_se_log_command(
 #[tracing::instrument(skip_all, err(level = "error"))]
 pub(crate) fn send_alarm_command(
     externals: &mut SimulationEngineExternals,
-    timestamp: &DateTime<Utc>,
+    timestamp: &Timestamp,
     alarm: &SendAlarm,
 ) -> Result<(), SendError> {
     let mut fbb = FlatBufferBuilder::new();

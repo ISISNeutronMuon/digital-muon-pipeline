@@ -1,5 +1,4 @@
 use crate::DuplicateDigitisersOpts;
-use chrono::{DateTime, Utc};
 use digital_muon_common::DigitizerId;
 use digital_muon_streaming_types::{
     dat2_digitizer_analog_trace_v2_generated::{
@@ -11,6 +10,7 @@ use digital_muon_streaming_types::{
     },
     frame_metadata_v2_generated::GpsTime,
 };
+use jiff::Timestamp;
 use miette::IntoDiagnostic;
 use rdkafka::{
     Message,
@@ -50,7 +50,7 @@ impl From<&GpsTime> for RawGpsTime {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum MessageTimestamp {
-    Utc(DateTime<Utc>),
+    Utc(Timestamp),
     Raw(RawGpsTime),
 }
 
@@ -66,7 +66,7 @@ impl MessageTimestamp {
 impl std::fmt::Display for MessageTimestamp {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            MessageTimestamp::Utc(dt) => write!(f, "{}", dt.format("%Y-%m-%d %H:%M:%S%.9f UTC")),
+            MessageTimestamp::Utc(dt) => write!(f, "{}", dt.strftime("%Y-%m-%d %H:%M:%S%.9f UTC")),
             MessageTimestamp::Raw(raw) => write!(
                 f,
                 "raw GPS (y:{}, d:{}, h:{}, m:{}, s:{}, ms:{}, us:{}, ns:{})",
@@ -92,7 +92,7 @@ pub struct MessageRecord {
     pub partition: i32,
     pub offset: i64,
     pub key: String,
-    pub received_at: DateTime<Utc>,
+    pub received_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -487,7 +487,7 @@ pub(crate) async fn run(args: DuplicateDigitisersOpts) -> miette::Result<()> {
                                 partition,
                                 offset,
                                 key: key_str,
-                                received_at: Utc::now(),
+                                received_at: Timestamp::now(),
                             };
                             let duplicates = detector.process_message(record);
                             for dup in duplicates {
@@ -616,14 +616,16 @@ pub fn print_summary_report(topic: &str, stats: &DuplicateStats) {
             dup.incoming.partition,
             dup.incoming.offset,
             dup.incoming.key,
-            dup.incoming.received_at.format("%Y-%m-%d %H:%M:%S UTC"),
+            dup.incoming.received_at.strftime("%Y-%m-%d %H:%M:%S UTC"),
             dup.conflicting.message_type,
             dup.conflicting.frame_number,
             prev_ts_str,
             dup.conflicting.partition,
             dup.conflicting.offset,
             dup.conflicting.key,
-            dup.conflicting.received_at.format("%Y-%m-%d %H:%M:%S UTC"),
+            dup.conflicting
+                .received_at
+                .strftime("%Y-%m-%d %H:%M:%S UTC"),
         );
     }
 
@@ -642,7 +644,6 @@ pub fn print_summary_report(topic: &str, stats: &DuplicateStats) {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
     use digital_muon_streaming_types::{
         dat2_digitizer_analog_trace_v2_generated::{
             DigitizerAnalogTraceMessage, DigitizerAnalogTraceMessageArgs,
@@ -659,7 +660,7 @@ mod tests {
     fn make_test_record(
         digitiser_id: DigitizerId,
         frame_number: u32,
-        timestamp_opt: Option<DateTime<Utc>>,
+        timestamp_opt: Option<Timestamp>,
         offset: i64,
     ) -> MessageRecord {
         MessageRecord {
@@ -670,14 +671,14 @@ mod tests {
             partition: 0,
             offset,
             key: format!("{digitiser_id}"),
-            received_at: Utc::now(),
+            received_at: Timestamp::now(),
         }
     }
 
     #[test]
     fn test_single_message_no_duplicates() {
         let mut detector = DuplicateDetector::new(100);
-        let t = Utc.with_ymd_and_hms(2026, 10, 9, 12, 0, 0).unwrap();
+        let t = "2026-10-09T12:00:00Z".parse().unwrap();
         let rec = make_test_record(1, 100, Some(t), 1);
         let dups = detector.process_message(rec);
         assert!(dups.is_empty());
@@ -688,7 +689,7 @@ mod tests {
     #[test]
     fn test_different_digitisers_same_frame() {
         let mut detector = DuplicateDetector::new(100);
-        let t = Utc.with_ymd_and_hms(2026, 10, 9, 12, 0, 0).unwrap();
+        let t = "2026-10-09T12:00:00Z".parse().unwrap();
         let rec1 = make_test_record(1, 100, Some(t), 1);
         let rec2 = make_test_record(2, 100, Some(t), 2);
         assert!(detector.process_message(rec1).is_empty());
@@ -700,7 +701,7 @@ mod tests {
     #[test]
     fn test_duplicate_same_frame_number_and_timestamp() {
         let mut detector = DuplicateDetector::new(100);
-        let t = Utc.with_ymd_and_hms(2026, 10, 9, 12, 0, 0).unwrap();
+        let t = "2026-10-09T12:00:00Z".parse().unwrap();
         let rec1 = make_test_record(1, 100, Some(t), 1);
         let rec2 = make_test_record(1, 100, Some(t), 2);
         assert!(detector.process_message(rec1).is_empty());
@@ -714,8 +715,8 @@ mod tests {
     #[test]
     fn test_duplicate_same_frame_number_different_timestamp() {
         let mut detector = DuplicateDetector::new(100);
-        let t1 = Utc.with_ymd_and_hms(2026, 10, 9, 12, 0, 0).unwrap();
-        let t2 = Utc.with_ymd_and_hms(2026, 10, 9, 12, 0, 1).unwrap();
+        let t1 = "2026-10-09T12:00:00Z".parse().unwrap();
+        let t2 = "2026-10-09T12:00:01Z".parse().unwrap();
         let rec1 = make_test_record(1, 100, Some(t1), 1);
         let rec2 = make_test_record(1, 100, Some(t2), 2);
         assert!(detector.process_message(rec1).is_empty());
@@ -729,7 +730,7 @@ mod tests {
     #[test]
     fn test_duplicate_different_frame_number_same_timestamp() {
         let mut detector = DuplicateDetector::new(100);
-        let t = Utc.with_ymd_and_hms(2026, 10, 9, 12, 0, 0).unwrap();
+        let t = "2026-10-09T12:00:00Z".parse().unwrap();
         let rec1 = make_test_record(1, 100, Some(t), 1);
         let rec2 = make_test_record(1, 101, Some(t), 2);
         assert!(detector.process_message(rec1).is_empty());
@@ -743,8 +744,8 @@ mod tests {
     #[test]
     fn test_frame_merge_duplicate_detection() {
         let mut detector = DuplicateDetector::new(100);
-        let t1 = Utc.with_ymd_and_hms(2026, 10, 9, 12, 0, 0).unwrap();
-        let t2 = Utc.with_ymd_and_hms(2026, 10, 9, 12, 0, 5).unwrap();
+        let t1 = "2026-10-09T12:00:00Z".parse().unwrap();
+        let t2 = "2026-10-09T12:00:05Z".parse().unwrap();
 
         // Frame A: frame_number = 10, timestamp = t1, digitiser = 1
         let rec1 = make_test_record(1, 10, Some(t1), 1);
@@ -768,9 +769,9 @@ mod tests {
     #[test]
     fn test_cache_eviction_limits_active_frames() {
         let mut detector = DuplicateDetector::new(2);
-        let t1 = Utc.with_ymd_and_hms(2026, 10, 9, 12, 0, 1).unwrap();
-        let t2 = Utc.with_ymd_and_hms(2026, 10, 9, 12, 0, 2).unwrap();
-        let t3 = Utc.with_ymd_and_hms(2026, 10, 9, 12, 0, 3).unwrap();
+        let t1 = "2026-10-09T12:00:01Z".parse().unwrap();
+        let t2 = "2026-10-09T12:00:02Z".parse().unwrap();
+        let t3 = "2026-10-09T12:00:03Z".parse().unwrap();
 
         let _ = detector.process_message(make_test_record(1, 1, Some(t1), 1));
         let _ = detector.process_message(make_test_record(1, 2, Some(t2), 2));
@@ -841,7 +842,7 @@ mod tests {
     #[test]
     fn test_multiple_duplicates_same_digitiser() {
         let mut detector = DuplicateDetector::new(100);
-        let t = Utc.with_ymd_and_hms(2026, 10, 9, 12, 0, 0).unwrap();
+        let t = "2026-10-09T12:00:00Z".parse().unwrap();
         let rec1 = make_test_record(5, 50, Some(t), 1);
         let rec2 = make_test_record(5, 50, Some(t), 2);
         let rec3 = make_test_record(5, 50, Some(t), 3);
@@ -877,7 +878,7 @@ mod tests {
     fn test_unlimited_cache_max_frames_zero() {
         let mut detector = DuplicateDetector::new(0);
         for i in 0..50 {
-            let t = Utc.with_ymd_and_hms(2026, 10, 9, 12, 0, i).unwrap();
+            let t = format!("2026-10-09T12:00:{i:02}Z").parse().unwrap();
             let _ = detector.process_message(make_test_record(1, i, Some(t), i as i64));
         }
         assert_eq!(detector.active_frames_count(), 50);
@@ -889,7 +890,7 @@ mod tests {
         let mut detector = DuplicateDetector::new(10);
         detector.print_report("test-topic");
 
-        let t = Utc.with_ymd_and_hms(2026, 10, 9, 12, 0, 0).unwrap();
+        let t = "2026-10-09T12:00:00Z".parse().unwrap();
         let _ = detector.process_message(make_test_record(1, 100, Some(t), 1));
         let _ = detector.process_message(make_test_record(1, 100, Some(t), 2));
         detector.print_report("test-topic");

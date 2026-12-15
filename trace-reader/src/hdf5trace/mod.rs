@@ -7,7 +7,6 @@ use crate::{
     Hdf5,
     hdf5trace::reader::{DigitiserReader, ReadCommand},
 };
-use chrono::ParseError;
 use digital_muon_common::{
     DigitizerId, FrameNumber,
     spanned::{SpanWrapper, Spanned},
@@ -28,7 +27,7 @@ pub(crate) enum Error {
     #[error("Dataset {0} is a scalar, vector expected.")]
     DatasetScalar(String),
     #[error("{0}")]
-    DateTime(#[from] ParseError),
+    DateTime(#[from] jiff::Error),
     #[error("{0}")]
     HDF5(#[from] hdf5::Error),
     #[error("{0}")]

@@ -99,7 +99,7 @@ impl<I: NexusFileInterface> RunSpan for Run<I> {
             warn!("Run span initiation failed {e}")
         }
 
-        let collect_from = self.parameters().collect_from.to_rfc3339();
+        let collect_from = self.parameters().collect_from.to_string();
         self.link_span(move || info_span!("Run Start Command", "Start" = collect_from));
     }
 
@@ -141,7 +141,7 @@ impl<I: NexusFileInterface> RunSpan for Run<I> {
             .parameters()
             .run_stop_parameters
             .as_ref()
-            .map(|s| s.collect_until.to_rfc3339())
+            .map(|s| s.collect_until.to_string())
             .unwrap_or_default();
         self.link_span(|| info_span!("Run Stop Command", "Stop" = collect_until));
     }

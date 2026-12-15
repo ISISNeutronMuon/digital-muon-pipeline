@@ -5,7 +5,7 @@ license.workspace = true
 edition.workspace = true
 
 [dependencies]
-chrono.workspace = true
+jiff.workspace = true
 clap.workspace = true
 git-version.workspace = true
 glob.workspace = true

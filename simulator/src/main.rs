@@ -1,7 +1,6 @@
 mod integrated;
 pub(crate) mod runs;
 
-use chrono::Utc;
 use clap::{Parser, Subcommand};
 use digital_muon_common::{
     Channel, CommonKafkaOpts, Intensity, Time, init_tracer,
@@ -20,6 +19,7 @@ use digital_muon_streaming_types::{
     frame_metadata_v2_generated::{FrameMetadataV2, FrameMetadataV2Args, GpsTime},
 };
 use integrated::run_configured_simulation;
+use jiff::Timestamp;
 use miette::IntoDiagnostic;
 use rdkafka::{
     producer::{FutureProducer, FutureRecord},
@@ -270,7 +270,7 @@ async fn send(
     frame_number: u32,
     now: Duration,
 ) -> miette::Result<()> {
-    let time: GpsTime = Utc::now().into();
+    let time: GpsTime = Timestamp::now().into();
 
     if let Some(topic) = &digitiser_cli_options.digitiser_event_topic {
         let start_time = SystemTime::now();

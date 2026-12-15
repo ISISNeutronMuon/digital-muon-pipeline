@@ -11,12 +11,12 @@ use super::{
     },
 };
 use crate::{error::NexusWriterResult, hdf5_handlers::NexusHDF5Result, nexus::NexusFileInterface};
-use chrono::{Duration, Utc};
 use digital_muon_common::spanned::SpanOnce;
 use digital_muon_streaming_types::aev2_frame_assembled_event_v2_generated::FrameAssembledEventListMessage;
 use isis_streaming_data_types::flatbuffers_generated::{
     alarm_al00::Alarm, logdata_f144::f144_LogData, run_start_pl72::RunStart, run_stop_6s4t::RunStop,
 };
+use jiff::{SignedDuration, Timestamp};
 pub(crate) use run_parameters::{NexusConfiguration, RunParameters, RunStopParameters};
 pub(crate) use run_spans::RunSpan;
 use std::{io, path::Path};
@@ -87,7 +87,7 @@ impl<I: NexusFileInterface> Run<I> {
         let parameters = file.extract_run_parameters()?;
         file.handle_message(&PushInternallyGeneratedLogWarning {
             message: InternallyGeneratedLog::RunResume {
-                resume_time: &Utc::now(),
+                resume_time: &Timestamp::now(),
             },
             origin: &parameters.collect_from,
             settings: nexus_settings.get_chunk_sizes(),
@@ -301,8 +301,9 @@ impl<I: NexusFileInterface> Run<I> {
             end_time: &collect_until,
         })?;
 
-        let relative_stop_time_ms =
-            (collect_until - self.parameters.collect_from).num_milliseconds();
+        let relative_stop_time_ms = ((collect_until.as_nanosecond()
+            - self.parameters.collect_from.as_nanosecond())
+            / 1_000_000) as i64;
         self.file
             .handle_message(&PushInternallyGeneratedLogWarning {
                 message: InternallyGeneratedLog::AbortRun {
@@ -336,11 +337,15 @@ impl<I: NexusFileInterface> Run<I> {
     /// - at least `delay` time has passed since the run was last modified.
     /// # Parameters
     /// - delay: how long to wait after last modification to consider.
-    pub(crate) fn has_completed(&self, delay: &Duration) -> bool {
+    pub(crate) fn has_completed(&self, delay: &SignedDuration) -> bool {
         self.parameters
             .run_stop_parameters
             .as_ref()
-            .map(|run_stop_parameters| Utc::now() - run_stop_parameters.last_modified > *delay)
+            .map(|run_stop_parameters| {
+                Timestamp::now()
+                    .checked_sub(*delay)
+                    .is_ok_and(|cutoff| run_stop_parameters.last_modified < cutoff)
+            })
             .unwrap_or(false)
     }
 

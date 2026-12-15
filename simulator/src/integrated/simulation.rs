@@ -8,11 +8,11 @@ use crate::integrated::{
     },
     simulation_engine::actions::Action,
 };
-use chrono::Utc;
 use digital_muon_common::{
     FrameNumber, Time,
     spanned::{SpanWrapper, Spanned},
 };
+use jiff::Timestamp;
 use rand::SeedableRng;
 use rand::distr::weighted::WeightedIndex;
 use rand_distr::Distribution;
@@ -64,7 +64,7 @@ impl Simulation {
     ) -> Result<&PulseTemplate, SimulationError> {
         //  get a random index for the pulse
         let index = distr.sample(&mut rand::rngs::StdRng::seed_from_u64(
-            Utc::now().timestamp_subsec_nanos() as u64,
+            Timestamp::now().subsec_nanosecond() as u64,
         ));
         let event_pulse_template =
             source

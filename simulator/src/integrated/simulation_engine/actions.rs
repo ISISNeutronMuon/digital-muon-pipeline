@@ -3,7 +3,6 @@ use crate::integrated::simulation_elements::{
     run_messages::{SendAlarm, SendRunLogData, SendRunStart, SendRunStop, SendSampleEnvLog},
     utils::NumConstant,
 };
-use chrono::{DateTime, Utc};
 use serde::Deserialize;
 
 /// Determines how an element of a [Cache] is selected.
@@ -87,7 +86,7 @@ pub(crate) enum Timestamp {
     /// Sets timestamp to current datetime.
     Now,
     /// Sets timestamp to specific datetime.
-    To(DateTime<Utc>),
+    To(jiff::Timestamp),
     /// Increases current value of the timestamp by the given number of milliseconds.
     AdvanceByMs(usize),
     /// Decreases current value of the timestamp by the given number of milliseconds.
