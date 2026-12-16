@@ -2,9 +2,11 @@ mod daq_trace;
 mod digitiser_ids;
 mod duplicate_detector;
 mod flatbuffer_decode;
+mod flatbuffer_json;
 mod kafka_tail;
 
 use clap::{Args, Parser, Subcommand};
+use std::path::PathBuf;
 use digital_muon_common::CommonKafkaOpts;
 use digital_muon_streaming_types::dat2_digitizer_analog_trace_v2_generated::{
     digitizer_analog_trace_message_buffer_has_identifier, root_as_digitizer_analog_trace_message,
@@ -52,6 +54,31 @@ enum Commands {
     /// byte (as per the format used by Redpanda Console).
     #[clap(name = "decode")]
     FlatbufferDecode,
+
+    /// FlatBuffer utilities.
+    #[clap(name = "fb", subcommand)]
+    Flatbuffer(FlatbufferCommands),
+}
+
+#[derive(Debug, Subcommand)]
+pub(crate) enum FlatbufferCommands {
+    /// Convert between JSON documents and `json` FlatBuffer data.
+    #[clap(name = "json", subcommand)]
+    Json(FlatbufferJsonCommands),
+}
+
+#[derive(Debug, Subcommand)]
+pub(crate) enum FlatbufferJsonCommands {
+    /// Encode a JSON document, read from stdin, into a `json` FlatBuffer file.
+    Encode {
+        /// Path of the FlatBuffer file to write
+        file: PathBuf,
+    },
+    /// Decode a `json` FlatBuffer file, writing pretty-printed JSON to stdout.
+    Decode {
+        /// Path of the FlatBuffer file to read
+        file: PathBuf,
+    },
 }
 
 #[derive(Debug, Args)]
@@ -117,6 +144,7 @@ async fn main() -> miette::Result<()> {
         Commands::DaqTrace(args) => daq_trace::run(args).await,
         Commands::KafkaTail(args) => kafka_tail::run(args).await,
         Commands::FlatbufferDecode => flatbuffer_decode::run().await,
+        Commands::Flatbuffer(FlatbufferCommands::Json(cmd)) => flatbuffer_json::run(cmd),
         Commands::DigitiserIds(args) => digitiser_ids::run(args).await,
         Commands::DuplicateDigitisers(args) => duplicate_detector::run(args).await,
     }

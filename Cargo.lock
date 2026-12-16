@@ -1398,6 +1398,7 @@ dependencies = [
  "miette",
  "ratatui",
  "rdkafka",
+ "serde_json",
  "tokio",
  "tracing",
  "tracing-subscriber",
