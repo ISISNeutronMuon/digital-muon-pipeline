@@ -24,16 +24,15 @@ pub(crate) fn run(cmd: FlatbufferJsonCommands) -> miette::Result<()> {
 }
 
 fn encode_json(json: &str) -> miette::Result<Vec<u8>> {
-    let value: serde_json::Value = serde_json::from_str(json)
-        .map_err(|e| miette::miette!("Invalid JSON input: {e}"))?;
+    let value: serde_json::Value =
+        serde_json::from_str(json).map_err(|e| miette::miette!("Invalid JSON input: {e}"))?;
     serialize(&value).map_err(|e| miette::miette!("Failed to encode FlatBuffer: {e}"))
 }
 
 fn decode_json(payload: &[u8]) -> miette::Result<String> {
-    let value: serde_json::Value = deserialize(payload)
-        .map_err(|e| miette::miette!("Failed to decode FlatBuffer: {e}"))?;
-    serde_json::to_string_pretty(&value)
-        .map_err(|e| miette::miette!("Failed to format JSON: {e}"))
+    let value: serde_json::Value =
+        deserialize(payload).map_err(|e| miette::miette!("Failed to decode FlatBuffer: {e}"))?;
+    serde_json::to_string_pretty(&value).map_err(|e| miette::miette!("Failed to format JSON: {e}"))
 }
 
 #[cfg(test)]

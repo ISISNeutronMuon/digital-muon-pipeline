@@ -6,7 +6,6 @@ mod flatbuffer_json;
 mod kafka_tail;
 
 use clap::{Args, Parser, Subcommand};
-use std::path::PathBuf;
 use digital_muon_common::CommonKafkaOpts;
 use digital_muon_streaming_types::dat2_digitizer_analog_trace_v2_generated::{
     digitizer_analog_trace_message_buffer_has_identifier, root_as_digitizer_analog_trace_message,
@@ -15,6 +14,7 @@ use isis_streaming_data_types::flatbuffers_generated::{
     run_start_pl72::{root_as_run_start, run_start_buffer_has_identifier},
     run_stop_6s4t::{root_as_run_stop, run_stop_buffer_has_identifier},
 };
+use std::path::PathBuf;
 use tracing::{info, warn};
 
 #[derive(Debug, Parser)]
@@ -45,6 +45,13 @@ enum Commands {
     )]
     DuplicateDigitisers(DuplicateDigitisersOpts),
 
+    /// FlatBuffer utilities.
+    #[clap(name = "fb", subcommand)]
+    Flatbuffer(FlatbufferCommands),
+}
+
+#[derive(Debug, Subcommand)]
+pub(crate) enum FlatbufferCommands {
     /// Decode a flatbuffer encoded message.
     ///
     /// Shows a basic summary of the following message types:
@@ -53,15 +60,8 @@ enum Commands {
     /// Encoded message must be provided in hexadecimal representation with a space between each
     /// byte (as per the format used by Redpanda Console).
     #[clap(name = "decode")]
-    FlatbufferDecode,
+    Decode,
 
-    /// FlatBuffer utilities.
-    #[clap(name = "fb", subcommand)]
-    Flatbuffer(FlatbufferCommands),
-}
-
-#[derive(Debug, Subcommand)]
-pub(crate) enum FlatbufferCommands {
     /// Convert between JSON documents and `json` FlatBuffer data.
     #[clap(name = "json", subcommand)]
     Json(FlatbufferJsonCommands),
@@ -143,7 +143,7 @@ async fn main() -> miette::Result<()> {
     match cli.command {
         Commands::DaqTrace(args) => daq_trace::run(args).await,
         Commands::KafkaTail(args) => kafka_tail::run(args).await,
-        Commands::FlatbufferDecode => flatbuffer_decode::run().await,
+        Commands::Flatbuffer(FlatbufferCommands::Decode) => flatbuffer_decode::run().await,
         Commands::Flatbuffer(FlatbufferCommands::Json(cmd)) => flatbuffer_json::run(cmd),
         Commands::DigitiserIds(args) => digitiser_ids::run(args).await,
         Commands::DuplicateDigitisers(args) => duplicate_detector::run(args).await,

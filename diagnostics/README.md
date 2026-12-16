@@ -9,7 +9,7 @@ This tool can be run in one of several modes:
 - Digitiser IDs (`digitiser-ids`): report digitiser IDs that have been observed
 - Duplicate Digitisers (`duplicate-digitisers`): report instances where multiple of the same digitiser ID appear for the same frame
 - Message Debug (`kafka-tail`): decode known flatbuffer messages and output them to stdout
-- Decode (`decode`): decodes a known flatbuffer message and outputs a summary to stdout
+- FlatBuffer decode (`fb decode`): decodes a known flatbuffer message and outputs a summary to stdout
 - FlatBuffer JSON conversion (`fb json encode`/`fb json decode`): convert JSON documents to and from `json` FlatBuffer data
 
 ## DAQ Trace Mode
