@@ -1,5 +1,5 @@
-use chrono::{DateTime, Utc};
 use digital_muon_common::{DigitizerId, FrameNumber};
+use jiff::Timestamp;
 use serde::Deserialize;
 
 use digital_muon_streaming_types::flatbuffers::FlatBufferBuilder;
@@ -33,10 +33,10 @@ pub(crate) enum ReadCommand {
     IndexCount(usize, usize),
     /// Read indices with timestamps between these values. Note this should only be used for trace files whose `config_timestamp_as_rfc3339` attribute is `false`.
     #[serde(rename = "t")]
-    TimestampRange(DateTime<Utc>, DateTime<Utc>),
+    TimestampRange(Timestamp, Timestamp),
     /// Read indices starting from the index with timestamp equal to the first value and with count specified by the second. FIXME: To Implement.
     #[serde(rename = "tc")]
-    TimestampCount(DateTime<Utc>, usize),
+    TimestampCount(Timestamp, usize),
     /// Read all available indices.
     #[serde(rename = "all")]
     All,

@@ -6,7 +6,7 @@ use crate::{
         sample_environment::{LocationType, ValuesType},
     },
 };
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::Deserialize;
 
 /// Defines the fields of a runstart message.
@@ -68,7 +68,7 @@ pub(crate) struct SendSampleEnvLog {
     /// Which part of the timebins the timestamps refer to.
     pub(crate) location: LocationType,
     /// Optional vector of timestamps to attach to the message.
-    pub(crate) timestamps: Option<Vec<DateTime<Utc>>>,
+    pub(crate) timestamps: Option<Vec<Timestamp>>,
     /// The values of the selog.
     pub(crate) values: SendSampleEnvLogValues,
 }

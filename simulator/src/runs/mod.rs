@@ -7,8 +7,9 @@ use std::num::{ParseFloatError, ParseIntError, TryFromIntError};
 use thiserror::Error;
 
 use alarm::SeverityLevel;
-use chrono::{DateTime, Utc};
 use clap::{Parser, Subcommand};
+use digital_muon_common::parse_timestamp_arg;
+use jiff::Timestamp;
 use runlog::ValueType;
 use sample_environment::{LocationType, ValuesType};
 
@@ -23,7 +24,7 @@ pub(crate) enum RunCommandError {
     #[error("Invalid String to Float {0}")]
     FloatFromStr(#[from] ParseFloatError),
     #[error("Timestamp cannot be Converted to Nanos: {0}")]
-    TimestampToNanos(DateTime<Utc>),
+    TimestampToNanos(Timestamp),
 }
 
 #[derive(Clone, Parser)]
@@ -33,8 +34,8 @@ pub(crate) struct Start {
     topic: String,
 
     /// Timestamp of the command, defaults to now, if not given.
-    #[clap(long)]
-    time: Option<DateTime<Utc>>,
+    #[clap(long, value_parser = parse_timestamp_arg)]
+    time: Option<Timestamp>,
 
     /// Unique name of the run
     #[clap(long)]
@@ -52,8 +53,8 @@ pub(crate) struct Stop {
     topic: String,
 
     /// Timestamp of the command, defaults to now, if not given.
-    #[clap(long)]
-    time: Option<DateTime<Utc>>,
+    #[clap(long, value_parser = parse_timestamp_arg)]
+    time: Option<Timestamp>,
 
     /// Unique name of the run
     #[clap(long)]
@@ -67,8 +68,8 @@ pub(crate) struct RunLogData {
     topic: String,
 
     /// Timestamp of the command, defaults to now, if not given.
-    #[clap(long)]
-    time: Option<DateTime<Utc>>,
+    #[clap(long, value_parser = parse_timestamp_arg)]
+    time: Option<Timestamp>,
 
     /// Name of the source being logged
     #[clap(long)]
@@ -90,8 +91,8 @@ pub(crate) struct SampleEnvData {
     topic: String,
 
     /// Timestamp of the command, defaults to now, if not given.
-    #[clap(long)]
-    time: Option<DateTime<Utc>>,
+    #[clap(long, value_parser = parse_timestamp_arg)]
+    time: Option<Timestamp>,
 
     /// Name of the source being logged
     #[clap(long)]
@@ -133,8 +134,8 @@ enum SampleEnvTimestamp {
 #[derive(Clone, Debug, Parser)]
 pub(crate) struct SampleEnvTimestampData {
     /// Optional vector of timestamps to include (if used should be the same length as the `values` vector)
-    #[clap()]
-    timestamps: Vec<DateTime<Utc>>,
+    #[clap(value_parser = parse_timestamp_arg)]
+    timestamps: Vec<Timestamp>,
 }
 
 #[derive(Clone, Debug, Parser)]
@@ -144,8 +145,8 @@ pub(crate) struct AlarmData {
     topic: String,
 
     /// Timestamp of the command, defaults to now, if not given.
-    #[clap(long)]
-    time: Option<DateTime<Utc>>,
+    #[clap(long, value_parser = parse_timestamp_arg)]
+    time: Option<Timestamp>,
 
     /// Source Name of the alarm message
     #[clap(long)]

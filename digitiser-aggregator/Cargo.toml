@@ -5,7 +5,7 @@ license.workspace = true
 edition.workspace = true
 
 [dependencies]
-chrono.workspace = true
+jiff.workspace = true
 clap.workspace = true
 git-version.workspace = true
 itertools.workspace = true
@@ -20,7 +20,7 @@ tokio.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-chrono.workspace = true
+jiff.workspace = true
 
 [lints.clippy]
 fallible_impl_from = "deny"

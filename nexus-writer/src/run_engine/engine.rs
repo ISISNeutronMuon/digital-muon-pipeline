@@ -7,13 +7,13 @@ use crate::{
     nexus::NexusFileInterface,
     run_engine::{NexusConfiguration, NexusDateTime, NexusSettings, Run},
 };
-use chrono::Duration;
 use digital_muon_common::spanned::SpannedAggregator;
 use digital_muon_streaming_types::aev2_frame_assembled_event_v2_generated::FrameAssembledEventListMessage;
 use glob::glob;
 use isis_streaming_data_types::flatbuffers_generated::{
     alarm_al00::Alarm, logdata_f144::f144_LogData, run_start_pl72::RunStart, run_stop_6s4t::RunStop,
 };
+use jiff::SignedDuration;
 #[cfg(test)]
 use std::collections::vec_deque;
 use std::{collections::VecDeque, ffi::OsStr};
@@ -248,7 +248,8 @@ impl<D: NexusEngineDependencies> NexusEngine<D> {
     /// - data: the `RunLog` message to push.
     #[tracing::instrument(skip_all, level = "debug")]
     pub(crate) fn push_run_log(&mut self, data: &f144_LogData<'_>) -> NexusWriterResult<()> {
-        let timestamp = NexusDateTime::from_timestamp_nanos(data.timestamp());
+        let timestamp = NexusDateTime::from_nanosecond(data.timestamp() as i128)
+            .expect("Digitiser timestamp should be in range, this should never fail.");
         if let Some(run) = self.run_cache.find_run_containing(&timestamp) {
             run.push_run_log(&self.nexus_settings, data)?;
         }
@@ -265,12 +266,13 @@ impl<D: NexusEngineDependencies> NexusEngine<D> {
         &mut self,
         data: SampleEnvironmentLog,
     ) -> NexusWriterResult<()> {
-        let timestamp = NexusDateTime::from_timestamp_nanos(match data {
-            SampleEnvironmentLog::LogData(f144_log_data) => f144_log_data.timestamp(),
+        let timestamp = NexusDateTime::from_nanosecond(match data {
+            SampleEnvironmentLog::LogData(f144_log_data) => f144_log_data.timestamp() as i128,
             SampleEnvironmentLog::SampleEnvironmentData(se00_sample_environment_data) => {
-                se00_sample_environment_data.packet_timestamp()
+                se00_sample_environment_data.packet_timestamp() as i128
             }
-        });
+        })
+        .expect("Digitiser timestamp should be in range, this should never fail.");
         if let Some(run) = self.run_cache.find_run_not_ending_before(&timestamp) {
             run.push_sample_environment_log(&self.nexus_settings, &data)?;
         }
@@ -284,7 +286,8 @@ impl<D: NexusEngineDependencies> NexusEngine<D> {
     /// - data: the Alarm message to push.
     #[tracing::instrument(skip_all, level = "debug")]
     pub(crate) fn push_alarm(&mut self, data: Alarm<'_>) -> NexusWriterResult<()> {
-        let timestamp = NexusDateTime::from_timestamp_nanos(data.timestamp());
+        let timestamp = NexusDateTime::from_nanosecond(data.timestamp() as i128)
+            .expect("Digitiser timestamp should be in range, this should never fail.");
         if let Some(run) = self.run_cache.find_run_not_ending_before(&timestamp) {
             run.push_alarm(&self.nexus_settings, &data)?;
         }
@@ -358,7 +361,7 @@ impl<D: NexusEngineDependencies> NexusEngine<D> {
     /// # Parameters
     /// - delay: the global ttl parameters for the runs.
     #[tracing::instrument(skip_all, level = "debug")]
-    pub(crate) fn flush(&mut self, delay: &Duration) -> NexusWriterResult<()> {
+    pub(crate) fn flush(&mut self, delay: &SignedDuration) -> NexusWriterResult<()> {
         // Moves the runs into a new vector, then consumes it,
         // directing completed runs to self.run_move_cache
         // and incomplete ones back to self.run_cache
@@ -402,7 +405,6 @@ mod test {
         NexusSettings, kafka_topic_interface::NoKafka, nexus::NexusNoFile,
         run_engine::NexusConfiguration,
     };
-    use chrono::{DateTime, Duration, Utc};
     use digital_muon_streaming_types::{
         aev2_frame_assembled_event_v2_generated::{
             FrameAssembledEventListMessage, FrameAssembledEventListMessageArgs,
@@ -416,6 +418,7 @@ mod test {
         run_start_pl72::{RunStart, RunStartArgs, finish_run_start_buffer, root_as_run_start},
         run_stop_6s4t::{RunStop, RunStopArgs, finish_run_stop_buffer, root_as_run_stop},
     };
+    use jiff::{SignedDuration, Timestamp};
 
     fn create_start<'a, 'b: 'a>(
         fbb: &'b mut FlatBufferBuilder,
@@ -494,7 +497,7 @@ mod test {
         assert_eq!(nexus.run_cache.len(), 1);
         assert_eq!(
             nexus.run_cache.front().unwrap().parameters().collect_from,
-            DateTime::<Utc>::from_timestamp_millis(16).unwrap()
+            Timestamp::from_millisecond(16).unwrap()
         );
         assert!(
             nexus
@@ -526,7 +529,7 @@ mod test {
                 .as_ref()
                 .unwrap()
                 .collect_until,
-            DateTime::<Utc>::from_timestamp_millis(17).unwrap()
+            Timestamp::from_millisecond(17).unwrap()
         );
     }
 
@@ -572,10 +575,10 @@ mod test {
         let mut fbb = FlatBufferBuilder::new();
 
         let ts = GpsTime::new(0, 1, 0, 0, 16, 0, 0, 0);
-        let ts_start: DateTime<Utc> = GpsTime::new(0, 1, 0, 0, 15, 0, 0, 0).try_into().unwrap();
-        let ts_end: DateTime<Utc> = GpsTime::new(0, 1, 0, 0, 17, 0, 0, 0).try_into().unwrap();
+        let ts_start: Timestamp = GpsTime::new(0, 1, 0, 0, 15, 0, 0, 0).try_into().unwrap();
+        let ts_end: Timestamp = GpsTime::new(0, 1, 0, 0, 17, 0, 0, 0).try_into().unwrap();
 
-        let start = create_start(&mut fbb, "Test1", ts_start.timestamp_millis() as u64).unwrap();
+        let start = create_start(&mut fbb, "Test1", ts_start.as_millisecond() as u64).unwrap();
         nexus.push_run_start(start).unwrap();
 
         fbb.reset();
@@ -583,20 +586,20 @@ mod test {
         nexus.push_frame_event_list(message).unwrap();
 
         let mut fbb = FlatBufferBuilder::new(); //  Need to create a new instance as we use m1 later
-        let stop = create_stop(&mut fbb, "Test1", ts_end.timestamp_millis() as u64).unwrap();
+        let stop = create_stop(&mut fbb, "Test1", ts_end.as_millisecond() as u64).unwrap();
         nexus.push_run_stop(stop).unwrap();
 
         assert_eq!(nexus.cache_iter().len(), 1);
 
         let run = nexus.cache_iter().next();
 
-        let timestamp: DateTime<Utc> = (*message.metadata().timestamp().unwrap())
+        let timestamp: Timestamp = (*message.metadata().timestamp().unwrap())
             .try_into()
             .unwrap();
 
         assert!(run.unwrap().is_message_timestamp_within_range(&timestamp));
 
-        let _ = nexus.flush(&Duration::zero());
+        let _ = nexus.flush(&SignedDuration::ZERO);
         assert_eq!(nexus.cache_iter().len(), 0);
     }
 
@@ -609,29 +612,29 @@ mod test {
         );
         let mut fbb = FlatBufferBuilder::new();
 
-        let ts_start: DateTime<Utc> = GpsTime::new(0, 1, 0, 0, 15, 0, 0, 0).try_into().unwrap();
-        let ts_end: DateTime<Utc> = GpsTime::new(0, 1, 0, 0, 17, 0, 0, 0).try_into().unwrap();
+        let ts_start: Timestamp = GpsTime::new(0, 1, 0, 0, 15, 0, 0, 0).try_into().unwrap();
+        let ts_end: Timestamp = GpsTime::new(0, 1, 0, 0, 17, 0, 0, 0).try_into().unwrap();
 
-        let start = create_start(&mut fbb, "TestRun1", ts_start.timestamp_millis() as u64).unwrap();
+        let start = create_start(&mut fbb, "TestRun1", ts_start.as_millisecond() as u64).unwrap();
         nexus.push_run_start(start).unwrap();
 
         fbb.reset();
-        let stop = create_stop(&mut fbb, "TestRun1", ts_end.timestamp_millis() as u64).unwrap();
+        let stop = create_stop(&mut fbb, "TestRun1", ts_end.as_millisecond() as u64).unwrap();
         nexus.push_run_stop(stop).unwrap();
 
         assert_eq!(nexus.cache_iter().len(), 1);
 
         fbb.reset();
-        let start = create_start(&mut fbb, "TestRun2", ts_start.timestamp_millis() as u64).unwrap();
+        let start = create_start(&mut fbb, "TestRun2", ts_start.as_millisecond() as u64).unwrap();
         nexus.push_run_start(start).unwrap();
 
         fbb.reset();
-        let stop = create_stop(&mut fbb, "TestRun2", ts_end.timestamp_millis() as u64).unwrap();
+        let stop = create_stop(&mut fbb, "TestRun2", ts_end.as_millisecond() as u64).unwrap();
         nexus.push_run_stop(stop).unwrap();
 
         assert_eq!(nexus.cache_iter().len(), 2);
 
-        let _ = nexus.flush(&Duration::zero());
+        let _ = nexus.flush(&SignedDuration::ZERO);
         assert_eq!(nexus.cache_iter().len(), 0);
     }
 }

@@ -14,7 +14,6 @@ mod pulse_detection;
 mod test_data;
 
 use crate::processing::DigitiserMessageProcessor;
-use chrono::{DateTime, Utc};
 use clap::{Args, Parser, Subcommand};
 use const_format::concatcp;
 use digital_muon_common::{
@@ -39,6 +38,7 @@ use digital_muon_streaming_types::{
     },
     flatbuffers::{FlatBufferBuilder, InvalidFlatbuffer},
 };
+use jiff::Timestamp;
 use metrics::{counter, describe_counter, describe_gauge, gauge};
 use metrics_exporter_prometheus::PrometheusBuilder;
 use miette::IntoDiagnostic;
@@ -591,7 +591,7 @@ fn process_digitiser_trace_message(
     )
     .increment(1);
 
-    let timestamp: Option<DateTime<Utc>> = message
+    let timestamp: Option<Timestamp> = message
         .metadata()
         .timestamp()
         .copied()
@@ -604,9 +604,7 @@ fn process_digitiser_trace_message(
                 ("digitizer_id", did.clone())
             ]
         )
-        // `timestamp_nanos_opt` returns `None` when the year is >2262. This is long after this
-        // software will be of use.
-        .set(timestamp.timestamp_nanos_opt().unwrap() as f64);
+        .set(timestamp.as_nanosecond() as f64);
     } else {
         warn!(
             "Failed to update {LAST_MESSAGE_TIMESTAMP} metric due to malformed message/timestamp"

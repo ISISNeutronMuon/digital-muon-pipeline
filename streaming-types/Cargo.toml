@@ -8,7 +8,7 @@ edition.workspace = true
 flatc-rust = "*"
 
 [dependencies]
-chrono.workspace = true
+jiff.workspace = true
 flatbuffers.workspace = true
 thiserror.workspace = true
 

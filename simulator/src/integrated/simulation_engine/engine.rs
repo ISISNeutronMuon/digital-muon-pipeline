@@ -15,9 +15,9 @@ use crate::integrated::{
         Timestamp, TracingEvent, TracingLevel,
     },
 };
-use chrono::{DateTime, TimeDelta, Utc};
 use digital_muon_common::{Channel, DigitizerId, FrameNumber};
 use digital_muon_streaming_types::FrameMetadata;
+use jiff::SignedDuration;
 use rdkafka::producer::FutureProducer;
 use std::{collections::VecDeque, thread::sleep, time::Duration};
 use thiserror::Error;
@@ -32,14 +32,14 @@ pub(crate) struct SimulationEngineState {
     /// The current digitiser index. These refer to digitiser ids in [DigitiserConfig].
     pub(super) digitiser_index: usize,
     /// Measures the delay when the `EnsureDelayMs` action is called.
-    pub(super) delay_from: DateTime<Utc>,
+    pub(super) delay_from: jiff::Timestamp,
 }
 
 impl Default for SimulationEngineState {
     fn default() -> Self {
         Self {
             metadata: FrameMetadata {
-                timestamp: Utc::now(),
+                timestamp: jiff::Timestamp::now(),
                 period_number: 0,
                 protons_per_pulse: 0,
                 running: true,
@@ -47,7 +47,7 @@ impl Default for SimulationEngineState {
                 veto_flags: 0,
             },
             digitiser_index: Default::default(),
-            delay_from: Utc::now(),
+            delay_from: jiff::Timestamp::now(),
         }
     }
 }
@@ -88,9 +88,9 @@ pub(crate) enum SimulationEngineError {
     AggregatedFrameEventListChannelIndexOutOfRange(usize, usize),
     #[error("Json Numerical Error: {0}")]
     JsonNum(#[from] JsonValueError),
-    #[error("checked_add_signed failed: {0}")]
+    #[error("checked_add failed: {0}")]
     TimestampAdd(usize),
-    #[error("checked_sub_signed failed: {0}")]
+    #[error("checked_sub failed: {0}")]
     TimestampSub(usize),
 }
 
@@ -144,23 +144,23 @@ fn set_timestamp(
     timestamp: &Timestamp,
 ) -> Result<(), SimulationEngineError> {
     match timestamp {
-        Timestamp::Now => engine.state.metadata.timestamp = Utc::now(),
+        Timestamp::Now => engine.state.metadata.timestamp = jiff::Timestamp::now(),
         Timestamp::To(ts) => engine.state.metadata.timestamp = *ts,
         Timestamp::AdvanceByMs(ms) => {
             engine.state.metadata.timestamp = engine
                 .state
                 .metadata
                 .timestamp
-                .checked_add_signed(TimeDelta::milliseconds(*ms as i64))
-                .ok_or(SimulationEngineError::TimestampAdd(*ms))?
+                .checked_add(SignedDuration::from_millis(*ms as i64))
+                .map_err(|_| SimulationEngineError::TimestampAdd(*ms))?
         }
         Timestamp::RewindByMs(ms) => {
             engine.state.metadata.timestamp = engine
                 .state
                 .metadata
                 .timestamp
-                .checked_sub_signed(TimeDelta::milliseconds(*ms as i64))
-                .ok_or(SimulationEngineError::TimestampSub(*ms))?
+                .checked_sub(SignedDuration::from_millis(*ms as i64))
+                .map_err(|_| SimulationEngineError::TimestampSub(*ms))?
         }
     }
     Ok(())
@@ -181,12 +181,15 @@ fn wait_ms(ms: usize) {
 /// - ms: time to pause in milliseconds.
 /// - delay_from: time to measure the pause from.
 #[instrument(skip_all, level = "debug")]
-fn ensure_delay_ms(ms: usize, delay_from: &mut DateTime<Utc>) {
-    let duration = TimeDelta::milliseconds(ms as i64);
-    if Utc::now() - *delay_from < duration {
-        sleep(Duration::from_millis(duration.num_milliseconds() as u64));
+fn ensure_delay_ms(ms: usize, delay_from: &mut jiff::Timestamp) {
+    let now = jiff::Timestamp::now();
+    if now
+        .checked_sub(SignedDuration::from_millis(ms as i64))
+        .is_ok_and(|cutoff| *delay_from > cutoff)
+    {
+        sleep(Duration::from_millis(ms as u64));
     }
-    *delay_from = Utc::now();
+    *delay_from = now;
 }
 
 /// Generate traces and push them to the cache.

@@ -264,8 +264,8 @@ impl Flattenable<&Templates> for BucketBlock {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
     use digital_muon_streaming_types::FrameMetadata;
+    use jiff::Timestamp;
 
     use crate::engine::values::Filter;
 
@@ -288,7 +288,7 @@ mod tests {
             span: Default::default(),
             digitiser_id: 0,
             metadata: FrameMetadata {
-                timestamp: Utc::now(),
+                timestamp: Timestamp::now(),
                 period_number: 0,
                 protons_per_pulse: 1,
                 running: false,
@@ -329,7 +329,7 @@ mod tests {
             span: Default::default(),
             digitiser_id: 0,
             metadata: FrameMetadata {
-                timestamp: Utc::now(),
+                timestamp: Timestamp::now(),
                 period_number: 0,
                 protons_per_pulse: 1,
                 running: false,

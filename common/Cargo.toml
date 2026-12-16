@@ -7,6 +7,7 @@ edition.workspace = true
 [dependencies]
 clap.workspace = true
 const_format.workspace = true
+jiff.workspace = true
 metrics.workspace = true
 opentelemetry.workspace = true
 opentelemetry-otlp.workspace = true

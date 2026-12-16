@@ -6,10 +6,10 @@ use crate::{
         ResolvedMetricShell, error::MetricResultError, outputs::PartialSeriesOutput,
     },
 };
-use chrono::{DateTime, Utc};
 use digital_muon_common::{Channel, FrameNumber, Intensity, Time};
 use digital_muon_streaming_types::FrameMetadata;
 use itertools::Itertools;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -69,7 +69,7 @@ impl ResolvedMetric for ResolvedClusterCount {
 #[serde(rename_all = "kebab-case")]
 pub(crate) struct ClusterReport {
     /// Time the trace occurred.
-    timestamp: DateTime<Utc>,
+    timestamp: Timestamp,
     /// Frame number of the trace.
     frame_number: FrameNumber,
     /// How many clusters were counted in the trace.
@@ -173,9 +173,7 @@ impl CompleteMetric for CompletedClusterCount {
                                 report.cluster_count as f64,
                                 format!(
                                     "Frame: {}, DateTime: {}, Channel: {}",
-                                    report.frame_number,
-                                    report.timestamp.to_rfc3339(),
-                                    channel
+                                    report.frame_number, report.timestamp, channel
                                 ),
                             )
                         })

@@ -4,6 +4,7 @@ pub mod tracer;
 mod version;
 
 use clap::Args;
+use jiff::{Timestamp, civil::DateTime, tz::TimeZone};
 use rdkafka::{
     config::ClientConfig,
     consumer::{Consumer, StreamConsumer},
@@ -22,6 +23,34 @@ pub const CHANNELS_PER_DIGITIZER: usize = 8;
 
 pub fn channel_index(digitizer_index: usize, channel_index: usize) -> usize {
     (digitizer_index * CHANNELS_PER_DIGITIZER) + channel_index
+}
+
+/// Parses a UTC timestamp supplied as a command-line argument.
+///
+/// Accepts the strict RFC 3339 forms supported by [Timestamp]'s `FromStr`
+/// implementation, plus the lenient forms that `chrono`'s `FromStr` accepted:
+/// - a space between the datetime and a numeric offset,
+///   e.g. `2025-01-01 12:00:00 +0000`
+/// - a `UTC` zone suffix, e.g. `2025-01-01 12:00:00.123 UTC`, which is
+///   interpreted as UTC.
+pub fn parse_timestamp_arg(input: &str) -> Result<Timestamp, String> {
+    if let Ok(timestamp) = input.parse::<Timestamp>() {
+        return Ok(timestamp);
+    }
+    let compacted = input.replace(" +", "+").replace(" -", "-");
+    if let Ok(timestamp) = compacted.parse::<Timestamp>() {
+        return Ok(timestamp);
+    }
+    if let Some(without_suffix) = input.strip_suffix(" UTC")
+        && let Ok(datetime) = without_suffix.parse::<DateTime>()
+        && let Ok(zoned) = datetime.to_zoned(TimeZone::UTC)
+    {
+        return Ok(zoned.timestamp());
+    }
+    Err(format!(
+        "Invalid timestamp {input:?}: expected an RFC 3339 timestamp, optionally with a space \
+         before a numeric offset or a trailing \" UTC\" zone"
+    ))
 }
 
 #[derive(Default)]

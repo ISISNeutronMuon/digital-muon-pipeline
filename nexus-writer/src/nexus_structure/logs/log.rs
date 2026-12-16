@@ -17,6 +17,7 @@ use crate::{
 };
 use digital_muon_common::DigitizerId;
 use hdf5::{Dataset, Group, types::TypeDescriptor};
+use jiff::SignedDuration;
 use std::ops::Deref;
 
 /// Wrapper for all settings needed to construct the [Log] group structure.
@@ -112,8 +113,8 @@ impl NexusMessageHandler<PushInternallyGeneratedLogWarning<'_>> for Log {
         match message.message {
             InternallyGeneratedLog::RunResume { resume_time } => {
                 self.time.append_value(
-                    (*resume_time - message.origin)
-                        .num_nanoseconds()
+                    SignedDuration::try_from(*resume_time - *message.origin)
+                        .map(|duration| duration.as_nanos() as i64)
                         .unwrap_or_default(),
                 )?;
                 self.value.append_value(0)?; // This is a default value, I'm not sure if this field is needed
@@ -127,12 +128,11 @@ impl NexusMessageHandler<PushInternallyGeneratedLogWarning<'_>> for Log {
 
                 // Recalculate time_zero of the frame to be relative to the offset value
                 // (set at the start of the run).
-                let time_zero =
-                    (timestamp - message.origin)
-                        .num_nanoseconds()
-                        .ok_or_else(|| {
-                            NexusHDF5Error::timedelta_convert_to_ns(timestamp - message.origin)
-                        })?;
+                let time_zero = SignedDuration::try_from(timestamp - *message.origin)
+                    .map(|duration| duration.as_nanos() as i64)
+                    .map_err(|_| {
+                        NexusHDF5Error::timedelta_convert_to_ns(timestamp - *message.origin)
+                    })?;
 
                 let digitisers_present = frame
                     .digitizers_present()
@@ -147,11 +147,8 @@ impl NexusMessageHandler<PushInternallyGeneratedLogWarning<'_>> for Log {
                 self.value.append_value(digitisers_present)?;
             }
             InternallyGeneratedLog::AbortRun { stop_time_ms } => {
-                let time = (message
-                    .origin
-                    .timestamp_nanos_opt()
-                    .map(|origin_time_ns| 1_000_000 * stop_time_ms - origin_time_ns)
-                    .unwrap_or_default() as f64)
+                let time = ((stop_time_ms as i128) * 1_000_000 - message.origin.as_nanosecond())
+                    as f64
                     / 1_000_000_000.0;
                 self.time.append_value(time)?;
                 self.value.append_value(0)?; // This is a default value, I'm not sure if this field is needed

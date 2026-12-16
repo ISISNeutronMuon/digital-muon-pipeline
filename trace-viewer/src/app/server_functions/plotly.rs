@@ -80,8 +80,9 @@ cfg_if! {
         fn create_plotly<'a>(metadata: &DigitiserMetadata, channel: Channel, trace: &'a MuonTrace, eventlists: Vec<(String, &'a EventList)>) -> Result<TracePlotly, ServerFnError> {
             info!("create_plotly_on_server");
 
-            let date = metadata.timestamp.date_naive().to_string();
-            let time = metadata.timestamp.time().to_string();
+            let datetime = jiff::tz::TimeZone::UTC.to_datetime(metadata.timestamp);
+            let date = datetime.date().to_string();
+            let time = datetime.time().to_string();
             let layout = Layout::new()
                 .title(format!("Channel {channel}, digitiser {}, in frame {} at<br>{time} on {date}.", metadata.id, metadata.frame_number))
                 .mode_bar(ModeBar::new().background_color(NamedColor::LightGrey))

@@ -2,7 +2,6 @@
 //! using the FlatBufferBuilder.
 
 use super::loader::{TraceFile, TraceFileEvent};
-use chrono::Utc;
 use digital_muon_common::{Channel, DigitizerId, FrameNumber, Intensity};
 use digital_muon_streaming_types::{
     dat2_digitizer_analog_trace_v2_generated::{
@@ -12,6 +11,7 @@ use digital_muon_streaming_types::{
     flatbuffers::{FlatBufferBuilder, WIPOffset},
     frame_metadata_v2_generated::{FrameMetadataV2, FrameMetadataV2Args, GpsTime},
 };
+use jiff::Timestamp;
 use miette::IntoDiagnostic;
 use rdkafka::{
     producer::{FutureProducer, FutureRecord},
@@ -35,7 +35,7 @@ pub(crate) async fn dispatch_trace_file(
         let event = trace_file.get_trace_event(index).into_diagnostic()?;
         create_message(
             &mut fbb,
-            Utc::now().into(),
+            Timestamp::now().into(),
             frame_number,
             digitizer_id,
             trace_file.get_num_channels(),

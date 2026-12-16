@@ -1388,13 +1388,13 @@ dependencies = [
 name = "diagnostics"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "clap",
  "crossterm",
  "digital-muon-common",
  "digital-muon-streaming-types",
  "git-version",
  "isis_streaming_data_types",
+ "jiff",
  "miette",
  "ratatui",
  "rdkafka",
@@ -1430,6 +1430,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "const_format",
+ "jiff",
  "metrics",
  "opentelemetry",
  "opentelemetry-otlp",
@@ -1445,9 +1446,9 @@ dependencies = [
 name = "digital-muon-streaming-types"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "flatbuffers",
  "flatc-rust",
+ "jiff",
  "thiserror 2.0.21",
 ]
 
@@ -1455,12 +1456,12 @@ dependencies = [
 name = "digitiser-aggregator"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "clap",
  "digital-muon-common",
  "digital-muon-streaming-types",
  "git-version",
  "itertools 0.15.0",
+ "jiff",
  "metrics",
  "metrics-exporter-prometheus",
  "miette",
@@ -1620,12 +1621,12 @@ name = "events-analyser"
 version = "0.1.0"
 dependencies = [
  "build_html",
- "chrono",
  "clap",
  "digital-muon-common",
  "digital-muon-streaming-types",
  "git-version",
  "itertools 0.15.0",
+ "jiff",
  "metrics",
  "metrics-exporter-prometheus",
  "miette",
@@ -2754,10 +2755,12 @@ dependencies = [
  "jiff-core",
  "jiff-static",
  "jiff-tzdb-platform",
+ "js-sys",
  "log",
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
+ "wasm-bindgen",
  "windows-link",
 ]
 
@@ -3619,7 +3622,6 @@ checksum = "60993920e071b0c9b66f14e2b32740a4e27ffc82854dcd72035887f336a09a28"
 name = "nexus-writer"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "clap",
  "digital-muon-common",
  "digital-muon-streaming-types",
@@ -3627,6 +3629,7 @@ dependencies = [
  "glob",
  "hdf5-metno",
  "isis_streaming_data_types",
+ "jiff",
  "metrics",
  "metrics-exporter-prometheus",
  "miette",
@@ -5431,12 +5434,12 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 name = "simulator"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "clap",
  "digital-muon-common",
  "digital-muon-streaming-types",
  "git-version",
  "isis_streaming_data_types",
+ "jiff",
  "libm",
  "miette",
  "num",
@@ -6086,12 +6089,12 @@ checksum = "8df9b6e13f2d32c91b9bd719c00d1958837bc7dec474d94952798cc8e69eeec3"
 name = "trace-reader"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "clap",
  "digital-muon-common",
  "digital-muon-streaming-types",
  "git-version",
  "hdf5-metno",
+ "jiff",
  "miette",
  "ndarray",
  "rand 0.10.3",
@@ -6110,12 +6113,12 @@ name = "trace-to-events"
 version = "0.1.0"
 dependencies = [
  "assert_approx_eq",
- "chrono",
  "clap",
  "const_format",
  "digital-muon-common",
  "digital-muon-streaming-types",
  "git-version",
+ "jiff",
  "jsonschema",
  "libm",
  "metrics",
@@ -6142,11 +6145,11 @@ dependencies = [
  "actix-web",
  "build_html",
  "cfg-if",
- "chrono",
  "clap",
  "console_error_panic_hook",
  "digital-muon-common",
  "digital-muon-streaming-types",
+ "jiff",
  "leptos",
  "leptos-use",
  "leptos_actix",
@@ -6171,7 +6174,6 @@ dependencies = [
 name = "trace-writer"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "clap",
  "digital-muon-common",
  "digital-muon-streaming-types",
@@ -6179,6 +6181,7 @@ dependencies = [
  "hdf5-metno",
  "isis_streaming_data_types",
  "itertools 0.15.0",
+ "jiff",
  "metrics",
  "metrics-exporter-prometheus",
  "miette",

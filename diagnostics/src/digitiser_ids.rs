@@ -1,5 +1,4 @@
 use crate::DigitiserIdsOpts;
-use chrono::{DateTime, Utc};
 use digital_muon_common::DigitizerId;
 use digital_muon_streaming_types::{
     aev2_frame_assembled_event_v2_generated::{
@@ -14,6 +13,7 @@ use digital_muon_streaming_types::{
         digitizer_event_list_message_buffer_has_identifier, root_as_digitizer_event_list_message,
     },
 };
+use jiff::Timestamp;
 use miette::IntoDiagnostic;
 use rdkafka::{
     Message,
@@ -27,12 +27,12 @@ struct DigitiserRecord {
     keys: BTreeSet<String>,
     partitions: BTreeSet<i32>,
     message_count: u64,
-    first_seen: DateTime<Utc>,
-    last_seen: DateTime<Utc>,
+    first_seen: Timestamp,
+    last_seen: Timestamp,
 }
 
 impl DigitiserRecord {
-    fn new(key: String, partition: i32, now: DateTime<Utc>) -> Self {
+    fn new(key: String, partition: i32, now: Timestamp) -> Self {
         let mut keys = BTreeSet::new();
         keys.insert(key);
         let mut partitions = BTreeSet::new();
@@ -46,7 +46,7 @@ impl DigitiserRecord {
         }
     }
 
-    fn record_occurrence(&mut self, key: String, partition: i32, now: DateTime<Utc>) {
+    fn record_occurrence(&mut self, key: String, partition: i32, now: Timestamp) {
         self.keys.insert(key);
         self.partitions.insert(partition);
         self.message_count += 1;
@@ -117,7 +117,7 @@ pub(crate) async fn run(args: DigitiserIdsOpts) -> miette::Result<()> {
 
                         if let Some(payload) = msg.payload() {
                             let ids = extract_digitiser_ids(payload);
-                            let now = Utc::now();
+                            let now = Timestamp::now();
                             for id in ids {
                                 match records.get_mut(&id) {
                                     Some(record) => {
@@ -239,8 +239,8 @@ fn print_report(topic: &str, records: &BTreeMap<DigitizerId, DigitiserRecord>) {
             .map(|p| p.to_string())
             .collect::<Vec<_>>()
             .join(", ");
-        let first_seen = rec.first_seen.format("%Y-%m-%d %H:%M:%S UTC").to_string();
-        let last_seen = rec.last_seen.format("%Y-%m-%d %H:%M:%S UTC").to_string();
+        let first_seen = rec.first_seen.strftime("%Y-%m-%d %H:%M:%S UTC").to_string();
+        let last_seen = rec.last_seen.strftime("%Y-%m-%d %H:%M:%S UTC").to_string();
 
         println!(
             "{:<12} | {:<key_width$} | {:<part_width$} | {:<10} | {:<20} | {:<20}",

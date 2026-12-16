@@ -13,9 +13,9 @@ use crate::{
     nexus::{NexusClass, NexusGroup, NexusMessageHandler, NexusSchematic},
     run_engine::{ChunkSizeSettings, RunParameters},
 };
-use chrono::{SecondsFormat, Utc};
 use entry::Entry;
 use hdf5::{Attribute, Group};
+use jiff::{RoundMode, Timestamp, TimestampRound, Unit};
 use std::{path::PathBuf, str::FromStr};
 
 /// Field names for [Root].
@@ -75,9 +75,14 @@ impl NexusSchematic for Root {
             _file_name: group.add_constant_string_attribute(labels::FILE_NAME, file_name)?,
             _file_time: group.add_constant_string_attribute(
                 labels::FILE_TIME,
-                Utc::now()
-                    .to_rfc3339_opts(SecondsFormat::Secs, true)
-                    .as_str(),
+                &Timestamp::now()
+                    .round(
+                        TimestampRound::new()
+                            .smallest(Unit::Second)
+                            .mode(RoundMode::Trunc),
+                    )
+                    .expect("Rounding the current time to whole seconds should never fail.")
+                    .to_string(),
             )?,
             raw_data_1: Entry::build_new_group(group, labels::RAW_DATA_1, settings)?,
         })

@@ -126,14 +126,20 @@ pub(crate) fn SearchSummary() -> impl IntoView {
                     </ul>
                 </li>
                 {match target.mode {
-                    SearchTargetMode::Timestamp { timestamp } => view! {
-                        <li> {format!("At or after: {} {}", timestamp.date_naive(), timestamp.time())} </li>
-                    },
-                    SearchTargetMode::Dragnet {timestamp, backstep, forward_distance } => view! {
-                        <li> {format!(
-                            "Around: {} {}, message range: [{backstep}, {forward_distance}]",
-                            timestamp.date_naive(), timestamp.time())
-                        } </li>
+                    SearchTargetMode::Timestamp { timestamp } => {
+                        let datetime = jiff::tz::TimeZone::UTC.to_datetime(timestamp);
+                        view! {
+                            <li> {format!("At or after: {} {}", datetime.date(), datetime.time())} </li>
+                        }
+                    }
+                    SearchTargetMode::Dragnet {timestamp, backstep, forward_distance } => {
+                        let datetime = jiff::tz::TimeZone::UTC.to_datetime(timestamp);
+                        view! {
+                            <li> {format!(
+                                "Around: {} {}, message range: [{backstep}, {forward_distance}]",
+                                datetime.date(), datetime.time())
+                            } </li>
+                        }
                     }
                 }}
                 {match target.by {

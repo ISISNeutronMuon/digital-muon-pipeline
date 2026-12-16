@@ -4,12 +4,12 @@ use crate::{
     data::{Accumulate, DigitiserData},
     frame::FrameCacheError,
 };
-use chrono::{DateTime, Utc};
 use digital_muon_common::{
     DigitizerId, record_metadata_fields_to_span, spanned::SpannedAggregator,
 };
 use digital_muon_streaming_types::FrameMetadata;
 use itertools::Itertools;
+use jiff::Timestamp;
 use std::{collections::VecDeque, fmt::Debug, time::Duration};
 use tracing::{info_span, warn};
 
@@ -23,7 +23,7 @@ pub(crate) struct FrameCache<D: Debug> {
     expected_digitisers: Vec<DigitizerId>,
     /// The metadata timestamp of the last frame to be dispatched,
     /// value is [None] if no frame has been dispatched yet.
-    latest_timestamp_dispatched: Option<DateTime<Utc>>,
+    latest_timestamp_dispatched: Option<Timestamp>,
     /// The partial frames currently in the cache.
     frames: VecDeque<PartialFrame<D>>,
 }
@@ -170,7 +170,7 @@ where
 mod test {
     use super::*;
     use crate::data::EventData;
-    use chrono::Utc;
+    use jiff::Timestamp;
 
     #[test]
     fn test_repeated_digitiser_ids() {
@@ -197,7 +197,7 @@ mod test {
             FrameCache::<EventData>::new(Duration::from_millis(100), vec![0, 1, 4, 8]).unwrap();
 
         let frame_1 = FrameMetadata {
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             period_number: 1,
             protons_per_pulse: 8,
             running: true,
@@ -276,7 +276,7 @@ mod test {
             FrameCache::<EventData>::new(Duration::from_millis(100), vec![0, 1, 4, 8]).unwrap();
 
         let frame_1 = FrameMetadata {
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             period_number: 1,
             protons_per_pulse: 8,
             running: true,
@@ -346,7 +346,7 @@ mod test {
             FrameCache::<EventData>::new(Duration::from_millis(100), vec![0, 1, 4, 8]).unwrap();
 
         let frame_1 = FrameMetadata {
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             period_number: 1,
             protons_per_pulse: 8,
             running: true,
@@ -386,7 +386,7 @@ mod test {
         let mut cache =
             FrameCache::<EventData>::new(Duration::from_millis(100), vec![1, 2]).unwrap();
 
-        let timestamp = Utc::now();
+        let timestamp = Timestamp::now();
         let frame_1 = FrameMetadata {
             timestamp,
             period_number: 1,

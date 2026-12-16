@@ -33,12 +33,8 @@ pub fn DisplayBrokerInfo(poll_broker_action: ServerAction<PollBroker>) -> impl I
 /// - broker_info: the data returned from the poll broker request.
 #[component]
 fn BrokerInfoTable(broker_info: BrokerInfo) -> impl IntoView {
-    let date = broker_info
-        .timestamp
-        .date_naive()
-        .format("%Y-%m-%d")
-        .to_string();
-    let time = broker_info.timestamp.time().format("%H:%M:%S").to_string();
+    let date = broker_info.timestamp.strftime("%Y-%m-%d").to_string();
+    let time = broker_info.timestamp.strftime("%H:%M:%S").to_string();
     view! {
         <div class = "broker-info">
             <div class = "table">
@@ -62,11 +58,11 @@ fn BrokerInfoTable(broker_info: BrokerInfo) -> impl IntoView {
 pub fn TopicInfo(name: &'static str, info: BrokerTopicInfo) -> impl IntoView {
     match info.timestamps {
         Some((from, to)) => {
-            let from_date = from.date_naive().format("%Y-%m-%d").to_string();
-            let from_time = from.time().format("%H:%M:%S.%f").to_string();
+            let from_date = from.strftime("%Y-%m-%d").to_string();
+            let from_time = from.strftime("%H:%M:%S.%f").to_string();
 
-            let to_date = to.date_naive().format("%Y-%m-%d").to_string();
-            let to_time = to.time().format("%H:%M:%S.%f").to_string();
+            let to_date = to.strftime("%Y-%m-%d").to_string();
+            let to_time = to.strftime("%H:%M:%S.%f").to_string();
             view! {
                 <div class = "topic-name">{name}</div>
                 <div class = "topic-data-header">"Count"</div>

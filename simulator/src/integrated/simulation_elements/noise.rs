@@ -3,8 +3,8 @@ use std::collections::VecDeque;
 use crate::integrated::simulation_elements::FloatRandomDistribution;
 
 use super::{Interval, NumExpression, utils::JsonValueError};
-use chrono::Utc;
 use digital_muon_common::Time;
+use jiff::Timestamp;
 use rand::SeedableRng;
 use rand_distr::{Distribution, Normal};
 use serde::Deserialize;
@@ -54,7 +54,7 @@ impl NoiseSource {
                 NoiseAttributes::Gaussian { mean, sd } => {
                     let val = Normal::new(mean.value(frame_index)?, sd.value(frame_index)?)?
                         .sample(&mut rand::rngs::StdRng::seed_from_u64(
-                            Utc::now().timestamp_subsec_nanos() as u64,
+                            Timestamp::now().subsec_nanosecond() as u64,
                         ));
                     Ok(val)
                 }

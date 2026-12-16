@@ -21,10 +21,10 @@ use crate::{
         },
     },
 };
-use chrono::Utc;
 use event_data::EventData;
 use hdf5::{Dataset, Group};
 use instrument::Instrument;
+use jiff::Timestamp;
 use period::Period;
 use runlog::RunLog;
 use sample::Sample;
@@ -120,7 +120,7 @@ impl Entry {
             .get_datetime()
             .map(|collect_until| RunStopParameters {
                 collect_until,
-                last_modified: Utc::now(),
+                last_modified: Timestamp::now(),
             })
             .ok();
         let filename = run_name.clone();
@@ -271,7 +271,10 @@ impl NexusMessageHandler<InitialiseNewNexusStructure<'_>> for Entry {
             &configuration.configuration,
         )?;
 
-        let start_time = parameters.collect_from.format(DATETIME_FORMAT).to_string();
+        let start_time = parameters
+            .collect_from
+            .strftime(DATETIME_FORMAT)
+            .to_string();
 
         self.start_time.set_string(&start_time)?;
         self.end_time.set_string("")?;
@@ -340,7 +343,7 @@ impl NexusMessageHandler<PushInternallyGeneratedLogWarning<'_>> for Entry {
 // Set `end_time` field
 impl NexusMessageHandler<SetEndTime<'_>> for Entry {
     fn handle_message(&mut self, message: &SetEndTime<'_>) -> NexusHDF5Result<()> {
-        let end_time = message.end_time.format(DATETIME_FORMAT).to_string();
+        let end_time = message.end_time.strftime(DATETIME_FORMAT).to_string();
 
         self.end_time.set_string(&end_time)
     }

@@ -1,4 +1,4 @@
-use chrono::Utc;
+use jiff::Timestamp;
 use num::{
     Float, Num, NumCast,
     traits::{Inv, NumOps, int::PrimInt},
@@ -161,14 +161,14 @@ where
             Self::ConstantFloat { value } => value.value(frame_index),
             Self::UniformFloat { min, max } => {
                 let val =
-                    rand::rngs::StdRng::seed_from_u64(Utc::now().timestamp_subsec_nanos() as u64)
+                    rand::rngs::StdRng::seed_from_u64(Timestamp::now().subsec_nanosecond() as u64)
                         .random_range(min.value(frame_index)?..max.value(frame_index)?);
                 Ok(val)
             }
             Self::Normal { mean, sd } => {
                 let val = Normal::new(mean.value(frame_index)?, sd.value(frame_index)?)?.sample(
                     &mut rand::rngs::StdRng::seed_from_u64(
-                        Utc::now().timestamp_subsec_nanos() as u64
+                        Timestamp::now().subsec_nanosecond() as u64
                     ),
                 );
                 Ok(val)
@@ -176,7 +176,7 @@ where
             Self::Exponential { lifetime } => {
                 let val = Exp::new(lifetime.value(frame_index)?.inv())?.sample(
                     &mut rand::rngs::StdRng::seed_from_u64(
-                        Utc::now().timestamp_subsec_nanos() as u64
+                        Timestamp::now().subsec_nanosecond() as u64
                     ),
                 );
                 Ok(val)
@@ -217,7 +217,7 @@ where
         match self {
             Self::ConstantInt { value } => value.value(frame_index),
             Self::UniformInt { min, max } => {
-                let seed = Utc::now().timestamp_subsec_nanos() as u64;
+                let seed = Timestamp::now().subsec_nanosecond() as u64;
                 let value = rand::rngs::StdRng::seed_from_u64(seed)
                     .random_range(min.value(frame_index)?..max.value(frame_index)?);
                 Ok(value)

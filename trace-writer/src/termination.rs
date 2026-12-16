@@ -1,5 +1,5 @@
-use chrono::{DateTime, Utc};
 use digital_muon_common::FrameNumber;
+use jiff::Timestamp;
 
 /// Contains two metadata values of the same type, to represent
 /// the first and latest value of the messages received.
@@ -33,12 +33,12 @@ impl<T: Copy> FirstAndLatest<T> {
     }
 }
 
-impl FirstAndLatest<DateTime<Utc>> {
+impl FirstAndLatest<Timestamp> {
     /// Get the difference in duration between the first and latest timestamp.
     ///
     /// Note there is currently no error checking for non-monotonic timestamps.
     pub(super) fn get_difference_ms(&self) -> i64 {
-        (self.latest - self.first).num_milliseconds()
+        ((self.latest.as_nanosecond() - self.first.as_nanosecond()) / 1_000_000) as i64
     }
 }
 
@@ -53,7 +53,6 @@ impl FirstAndLatest<FrameNumber> {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{DateTime, TimeDelta, Utc};
     use digital_muon_common::FrameNumber;
     use digital_muon_streaming_types::{
         dat2_digitizer_analog_trace_v2_generated::{
@@ -63,12 +62,13 @@ mod tests {
         flatbuffers::FlatBufferBuilder,
         frame_metadata_v2_generated::{FrameMetadataV2, FrameMetadataV2Args},
     };
+    use jiff::{SignedDuration, Timestamp};
 
     use crate::{file_writer::TraceFileWriter, handle_termination_conditions};
 
     fn create_message<'a>(
         fbb: &'a mut FlatBufferBuilder,
-        time: DateTime<Utc>,
+        time: Timestamp,
         frame_number: FrameNumber,
     ) -> DigitizerAnalogTraceMessage<'a> {
         fbb.reset();
@@ -99,7 +99,7 @@ mod tests {
 
         assert!(!handle_termination_conditions(Some(5), None, Some(&writer)));
 
-        let time = Utc::now();
+        let time = Timestamp::now();
         let message = create_message(&mut fbb, time, 0);
         writer.write_trace_message(&message).unwrap();
         // Should not terminate.
@@ -119,7 +119,7 @@ mod tests {
         ));
         assert!(!handle_termination_conditions(Some(5), None, Some(&writer)));
 
-        let time = time.checked_add_signed(TimeDelta::milliseconds(5)).unwrap();
+        let time = time.checked_add(SignedDuration::from_millis(5)).unwrap();
         let message = create_message(&mut fbb, time, 0);
         writer.write_trace_message(&message).unwrap();
         // Should not terminate.
@@ -137,7 +137,7 @@ mod tests {
         // Should terminate.
         assert!(handle_termination_conditions(Some(4), None, Some(&writer)));
 
-        let time = time.checked_add_signed(TimeDelta::milliseconds(1)).unwrap();
+        let time = time.checked_add(SignedDuration::from_millis(1)).unwrap();
         let message = create_message(&mut fbb, time, 0);
         writer.write_trace_message(&message).unwrap();
         // Should terminate.

@@ -6,7 +6,7 @@ edition.workspace = true
 
 [dependencies]
 rustfft.workspace = true
-chrono.workspace = true
+jiff.workspace = true
 clap.workspace = true
 const_format.workspace = true
 git-version.workspace = true
@@ -29,7 +29,7 @@ uuid = { workspace = true, features = ["v4"] }
 
 [dev-dependencies]
 assert_approx_eq.workspace = true
-chrono.workspace = true
+jiff.workspace = true
 rand.workspace = true
 
 [lints.clippy]

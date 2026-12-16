@@ -7,7 +7,6 @@ use crate::{
         extract_from_dataset_name,
     },
 };
-use chrono::{DateTime, Datelike, Utc};
 use digital_muon_common::{Channel, DigitizerId, FrameNumber};
 use digital_muon_streaming_types::{
     dat2_digitizer_analog_trace_v2_generated::{
@@ -18,6 +17,7 @@ use digital_muon_streaming_types::{
     frame_metadata_v2_generated::{FrameMetadataV2, FrameMetadataV2Args, GpsTime},
 };
 use hdf5::{File, Group, types::VarLenUnicode};
+use jiff::{Timestamp, tz::TimeZone};
 use ndarray::Array1;
 use tracing::{info, warn};
 
@@ -52,22 +52,17 @@ impl Timestamps {
     ///
     /// # Parameters
     /// - timestamp: the timestamp to find.
-    pub(crate) fn get_index_from_timestamp(
-        &self,
-        timestamp: &DateTime<Utc>,
-    ) -> Result<usize, Error> {
-        let ns = timestamp
-            .timestamp_nanos_opt()
-            .ok_or(Error::TimestampNotFound(timestamp.to_rfc3339()))?;
+    pub(crate) fn get_index_from_timestamp(&self, timestamp: &Timestamp) -> Result<usize, Error> {
+        let ns = timestamp.as_nanosecond();
         match self {
             Timestamps::RFC3999(_cached_dataset) => {
                 unimplemented!()
             }
             Timestamps::EpochNS(array_base) => array_base
                 .iter()
-                .position(|v| ns.eq(v))
-                .or_else(|| array_base.iter().position(|v| ns.le(v)))
-                .ok_or(Error::TimestampNotFound(timestamp.to_rfc3339())),
+                .position(|v| ns.eq(&i128::from(*v)))
+                .or_else(|| array_base.iter().position(|v| ns.le(&i128::from(*v))))
+                .ok_or(Error::TimestampNotFound(timestamp.to_string())),
         }
     }
 }
@@ -259,10 +254,7 @@ impl Hdf5Digitiser {
     ///
     /// # Parameters
     /// - timestamp: the timestamp to find.
-    pub(crate) fn get_index_from_timestamp(
-        &self,
-        timestamp: &DateTime<Utc>,
-    ) -> Result<usize, Error> {
+    pub(crate) fn get_index_from_timestamp(&self, timestamp: &Timestamp) -> Result<usize, Error> {
         self.timestamps.get_index_from_timestamp(timestamp)
     }
 
@@ -326,22 +318,36 @@ impl Hdf5Digitiser {
             .period_numbers
             .get(index)
             .expect("Index should be in range, this should never fail.");
-        let mut timestamp: DateTime<Utc> = match &self.timestamps {
+        let mut timestamp: Timestamp = match &self.timestamps {
             Timestamps::RFC3999(timestamps) => timestamps.get_element(index).parse()?,
-            Timestamps::EpochNS(timestamps) => DateTime::from_timestamp_nanos(
+            Timestamps::EpochNS(timestamps) => Timestamp::from_nanosecond(i128::from(
                 *timestamps
                     .get(index)
                     .expect("Index should be in range, this should never fail."),
-            ),
+            ))
+            .expect("Timestamp from trace file should be in range, this should never fail."),
         };
         if overwrite_fields.shift_to_today {
+            let now = Timestamp::now().to_zoned(TimeZone::UTC);
             timestamp = timestamp
-                .with_day(Utc::now().day())
-                .expect("Timestamp with current day should be possible, this should never fail.")
-                .with_month(Utc::now().month())
-                .expect("Timestamp with current month should be possible, this should never fail.")
-                .with_year(Utc::now().year())
-                .expect("Timestamp with current year should be possible, this should never fail.");
+                .to_zoned(TimeZone::UTC)
+                .with()
+                .date(
+                    timestamp
+                        .to_zoned(TimeZone::UTC)
+                        .date()
+                        .with()
+                        .year(now.date().year())
+                        .month(now.date().month())
+                        .day(now.date().day())
+                        .build()
+                        .expect(
+                            "Timestamp with current date should be possible, this should never fail.",
+                        ),
+                )
+                .build()
+                .expect("Timestamp with current date should be possible, this should never fail.")
+                .timestamp();
         }
 
         let channels = match &self.channels {

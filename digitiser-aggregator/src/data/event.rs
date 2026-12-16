@@ -158,8 +158,8 @@ impl From<AggregatedFrame<EventData>> for Vec<u8> {
 
 #[cfg(test)]
 mod test {
-    use chrono::Utc;
     use digital_muon_streaming_types::FrameMetadata;
+    use jiff::Timestamp;
 
     use super::*;
 
@@ -179,7 +179,7 @@ mod test {
 
     #[test]
     fn aggregate_frame_to_flatbuffer_bytes() {
-        let now = Utc::now();
+        let now = Timestamp::now();
 
         let reference = {
             let mut fbb = FlatBufferBuilder::new();

@@ -23,7 +23,6 @@ mod file_writer;
 mod termination;
 mod trace_data;
 
-use chrono::{DateTime, Utc};
 use clap::Parser;
 use digital_muon_common::{
     CommonKafkaOpts, init_tracer,
@@ -46,6 +45,7 @@ use isis_streaming_data_types::flatbuffers_generated::{
     run_start_pl72::{root_as_run_start, run_start_buffer_has_identifier},
     run_stop_6s4t::{root_as_run_stop, run_stop_buffer_has_identifier},
 };
+use jiff::Timestamp;
 use metrics::{counter, describe_counter, describe_gauge, gauge};
 use metrics_exporter_prometheus::PrometheusBuilder;
 use miette::IntoDiagnostic;
@@ -287,8 +287,7 @@ fn handle_trace_message(payload: &[u8], writer: Option<&mut TraceFileWriter>) {
         .metadata()
         .timestamp()
         .copied()
-        .and_then(|t| DateTime::<Utc>::try_from(t).ok())
-        && let Some(ns) = dt.timestamp_nanos_opt()
+        .and_then(|t| Timestamp::try_from(t).ok())
     {
         gauge!(
             LAST_MESSAGE_TIMESTAMP,
@@ -297,7 +296,7 @@ fn handle_trace_message(payload: &[u8], writer: Option<&mut TraceFileWriter>) {
                 ("digitizer_id", did.clone())
             ]
         )
-        .set(ns as f64);
+        .set(dt.as_nanosecond() as f64);
     }
     gauge!(
         LAST_MESSAGE_FRAME_NUMBER,

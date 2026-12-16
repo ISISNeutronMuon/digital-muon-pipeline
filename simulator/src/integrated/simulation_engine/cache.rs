@@ -1,5 +1,5 @@
 use super::actions::SelectionModeOptions;
-use chrono::Utc;
+use jiff::Timestamp;
 use rand::{RngExt, SeedableRng, seq::SliceRandom};
 use std::collections::VecDeque;
 use thiserror::Error;
@@ -64,7 +64,7 @@ impl<T> SimulationEngineCache for VecDeque<T> {
             SelectionModeOptions::PopFront => self.front().ok_or(CacheError::CacheEmpty),
             SelectionModeOptions::ReplaceRandom => {
                 let mut rng =
-                    rand::rngs::StdRng::seed_from_u64(Utc::now().timestamp_subsec_nanos().into());
+                    rand::rngs::StdRng::seed_from_u64(Timestamp::now().subsec_nanosecond() as u64);
                 self.get(rng.random_range(0..self.len()))
                     .ok_or(CacheError::CacheEmpty)
             }
@@ -80,7 +80,7 @@ impl<T> SimulationEngineCache for VecDeque<T> {
             SelectionModeOptions::PopFront => self.iter().take(amount).collect(),
             SelectionModeOptions::ReplaceRandom => {
                 let mut rng =
-                    rand::rngs::StdRng::seed_from_u64(Utc::now().timestamp_subsec_nanos().into());
+                    rand::rngs::StdRng::seed_from_u64(Timestamp::now().subsec_nanosecond() as u64);
                 let mut indices = (0..self.len()).collect::<Vec<_>>();
                 let (random_indices, _) = indices.partial_shuffle(&mut rng, amount);
                 random_indices
