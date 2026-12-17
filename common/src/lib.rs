@@ -1,3 +1,4 @@
+pub mod flatbuffer_json;
 pub mod metrics;
 pub mod spanned;
 pub mod tracer;

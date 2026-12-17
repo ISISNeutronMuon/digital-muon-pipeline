@@ -18,7 +18,9 @@ use chrono::{DateTime, Utc};
 use clap::{Args, Parser, Subcommand};
 use const_format::concatcp;
 use digital_muon_common::{
-    CommonKafkaOpts, init_tracer,
+    CommonKafkaOpts,
+    flatbuffer_json::{self, JsonFlatbufferError},
+    init_tracer,
     metrics::{
         component_info_metric,
         failures::{self, FailureKind},
@@ -147,7 +149,7 @@ fn resolve_config_schema_key(hostname: Option<String>) -> String {
         .unwrap_or_else(|| "trace-to-events".to_string())
 }
 
-/// Publishes the event formation configuration JSON Schema (compact JSON) to the given topic on boot.
+/// Publishes the event formation configuration JSON Schema (compact JSON wrapped in `json` FlatBuffer) to the given topic on boot.
 #[instrument(skip_all)]
 async fn publish_config_schema(
     producer: &FutureProducer,
@@ -155,7 +157,7 @@ async fn publish_config_schema(
     use_otel: bool,
 ) {
     let schema = schemars::schema_for!(DetectorSettings);
-    let payload = match serde_json::to_vec(&schema) {
+    let payload = match flatbuffer_json::serialize(schema) {
         Ok(payload) => payload,
         Err(e) => {
             warn!("Failed to serialize configuration JSON Schema: {e}");
@@ -287,10 +289,10 @@ async fn fetch_latest_config(
     consumer.assign(&tpl).into_diagnostic()?;
 
     if let Some((_, payload)) = latest_payload {
-        match serde_json::from_slice::<DetectorSettings>(&payload) {
+        match flatbuffer_json::deserialize::<DetectorSettings>(&payload) {
             Ok(settings) => Ok(Some(settings)),
             Err(e) => {
-                warn!("Failed to parse JSON config message on boot: {e}");
+                warn!("Failed to parse config message on boot: {e}");
                 Ok(None)
             }
         }
@@ -428,7 +430,7 @@ async fn main() -> miette::Result<()> {
             config_msg = config_consumer.recv() => match config_msg {
                 Ok(m) => {
                     if let Some(payload) = m.payload() {
-                        match serde_json::from_slice::<DetectorSettings>(payload) {
+                        match flatbuffer_json::deserialize::<DetectorSettings>(payload) {
                             Ok(new_settings) => {
                                 info!("Received new event formation configuration: {:?}", new_settings);
                                 if let Some(ref mut processor) = message_processor {
@@ -437,8 +439,16 @@ async fn main() -> miette::Result<()> {
                                     message_processor = Some(DigitiserMessageProcessor::new(8, &new_settings));
                                 }
                             }
+                            Err(JsonFlatbufferError::UnexpectedMessageType) => {
+                                warn!("Unexpected message type on topic \"{}\"", m.topic());
+                                counter!(
+                                    MESSAGES_RECEIVED,
+                                    &[messages_received::get_label(MessageKind::Unexpected)]
+                                )
+                                .increment(1);
+                            }
                             Err(e) => {
-                                warn!("Failed to parse configuration JSON on topic \"{}\": {}", m.topic(), e);
+                                warn!("Failed to parse configuration message on topic \"{}\": {}", m.topic(), e);
                                 counter!(
                                     FAILURES,
                                     &[failures::get_label(FailureKind::UnableToDecodeMessage)]
@@ -834,5 +844,15 @@ mod tests {
             "trace-to-events"
         );
         assert_eq!(resolve_config_schema_key(None), "trace-to-events");
+    }
+
+    #[test]
+    fn test_encode_and_decode_config_flatbuffer() {
+        let example_json = include_str!("../examples/fixed-threshold-discriminator.json");
+        let expected: DetectorSettings = serde_json::from_str(example_json).unwrap();
+
+        let encoded = flatbuffer_json::serialize(&expected).unwrap();
+        let decoded: DetectorSettings = flatbuffer_json::deserialize(&encoded).unwrap();
+        assert_eq!(decoded, expected);
     }
 }
